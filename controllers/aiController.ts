@@ -291,6 +291,35 @@ async function warmRecommendations(userId: string) {
 }
 exports.warmRecommendations = warmRecommendations;
 
+// A quick ranking without the AI (milliseconds): products like the ones the
+// shopper liked, put in the cart, is looking at or scanned (same type or
+// brand), and matching the chosen preferences, first.
+function quickRank(input: any) {
+    const h = input.history || {};
+    const bits = (list: any[]) => (list || []).map((x: any) => String((String(x).match(/\(([^)]*)\)/) || [])[1] || '').toLowerCase()).join(' | ');
+    const strong = `${bits(h.liked)} | ${bits(h.inCart)} | ${bits(h.current ? [h.current] : [])}`;
+    const weak = bits(h.scanned);
+    const prefText = JSON.stringify(input.preferences || {}).toLowerCase();
+    const score = (p: any) => {
+        const type = String(p.productType || p.itemCategory || '').toLowerCase();
+        const brand = String(p.brandInfo?.name || '').toLowerCase();
+        const cat = String(p.itemCategory || '').toLowerCase();
+        const color = String(p.color || '').toLowerCase();
+        let n = 0;
+        if (type && strong.includes(type)) n += 4;
+        if (brand && strong.includes(brand)) n += 2;
+        if (type && weak.includes(type)) n += 1;
+        if (brand && weak.includes(brand)) n += 1;
+        [cat, color, brand, type].forEach((v) => { if (v && prefText.includes(v)) n += 2; });
+        return n;
+    };
+    return input.products
+        .map((p: any, i: number) => ({ id: String(p._id), n: score(p), i }))
+        .sort((a: any, b: any) => b.n - a.n || a.i - b.i)
+        .map((x: any) => x.id);
+}
+
+
 exports.recommendations = async (req: any, res: any) => {
     try {
         const reqBody = req.body || {};
@@ -305,8 +334,11 @@ exports.recommendations = async (req: any, res: any) => {
             refreshInBackground(reqBody, input.key);
             return undefined;
         }
-        const { ids, reasons } = await computeAndStore(reqBody, input);
-        return res.json({ status: 'success', data: picksFrom(input.products, ids, reasons, input.count) });
+        // Nothing kept for these inputs yet (first visit, new preferences):
+        // a quick ranking now, the AI's in the background for next time
+        // (client 2026-11-30: never wait for the AI).
+        refreshInBackground(reqBody, input.key);
+        return res.json({ status: 'success', quick: true, data: picksFrom(input.products, quickRank(input), {}, input.count) });
     } catch (err: any) {
         return res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
     }
