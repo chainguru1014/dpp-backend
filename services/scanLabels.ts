@@ -37,7 +37,7 @@ const crypto = require('crypto');
 const sharp = require('sharp');
 
 // Bump when the drawing changes: every label is drawn again.
-const DESIGN = 1;
+const DESIGN = 2; // 2 (2026-11-30): black and gray text, no blue
 // Bump when the main photos' size / quality changes.
 const MAIN_DESIGN = 1;
 // Bump when the product card's drawing changes.
@@ -48,7 +48,6 @@ const SCAN_H = 230;
 const W = 1020;
 const H = 300;
 const PAD_X = 54;
-const BRAND_BLUE = '#1b4f72';
 const INK = '#1c1c1e';
 const SECONDARY = '#5f6b78';
 const BORDER = '#d5dae1';
@@ -114,10 +113,11 @@ const drawLabel = async (brand: string, tagline: string, name: string) => {
     const top = (brand || name).toUpperCase();
     const rows: { line: any; size: number; color: string; gap: number }[] = [];
     const b = fitLine(serif, top, 90, 0.05, 40);
-    rows.push({ line: b.line, size: b.size, color: BRAND_BLUE, gap: 0 });
+    // Black and gray only (client 2026-11-30).
+    rows.push({ line: b.line, size: b.size, color: INK, gap: 0 });
     if (tagline) {
         const tl = fitLine(serif, tagline.toUpperCase(), 36, 0.25, 20);
-        rows.push({ line: tl.line, size: tl.size, color: INK, gap: 22 });
+        rows.push({ line: tl.line, size: tl.size, color: SECONDARY, gap: 22 });
     }
     if (brand && name) {
         const n = fitLine(sans, name, 45, 0, 24);
