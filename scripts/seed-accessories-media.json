@@ -1,0 +1,345 @@
+{
+ "VRN-OX-BK01": {
+  "images": [
+   "ac-black-oxford-1.jpg",
+   "ac-black-oxford-2.jpg",
+   "ac-black-oxford-3.jpg",
+   "ac-black-oxford-4.jpg",
+   "ac-black-oxford-5.jpg",
+   "ac-black-oxford-6.jpg",
+   "ac-black-oxford-7.jpg",
+   "ac-black-oxford-8.jpg",
+   "ac-black-oxford-9.jpg",
+   "ac-black-oxford-10.jpg"
+  ],
+  "cutoutImage": "ac-black-oxford-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-3512344.mp4",
+    "poster": "ac-video-3512344.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.zappos.com/product/118479/color/8607"
+ },
+ "VRN-OX-CG02": {
+  "images": [
+   "ac-cognac-oxford-1.jpg",
+   "ac-cognac-oxford-2.jpg",
+   "ac-cognac-oxford-3.jpg",
+   "ac-cognac-oxford-4.jpg",
+   "ac-cognac-oxford-5.jpg",
+   "ac-cognac-oxford-6.jpg"
+  ],
+  "cutoutImage": "ac-cognac-oxford-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-40318161.mp4",
+    "poster": "ac-video-40318161.jpg"
+   },
+   {
+    "url": "ac-video-40318168.mp4",
+    "poster": "ac-video-40318168.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.zappos.com/p/allen-edmonds-park-avenue/product/118479"
+ },
+ "VRN-BR-CH03": {
+  "images": [
+   "ac-chestnut-brogue-1.jpg",
+   "ac-chestnut-brogue-2.jpg",
+   "ac-chestnut-brogue-3.jpg",
+   "ac-chestnut-brogue-4.jpg",
+   "ac-chestnut-brogue-5.jpg",
+   "ac-chestnut-brogue-6.jpg",
+   "ac-chestnut-brogue-7.jpg",
+   "ac-chestnut-brogue-8.jpg",
+   "ac-chestnut-brogue-9.jpg",
+   "ac-chestnut-brogue-10.jpg"
+  ],
+  "cutoutImage": "ac-chestnut-brogue-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-40318163.mp4",
+    "poster": "ac-video-40318163.jpg"
+   },
+   {
+    "url": "ac-video-41319910.mp4",
+    "poster": "ac-video-41319910.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.dillards.com/p/allen-edmonds-mens-strandmok-leather-wingtip-oxfords/512788261"
+ },
+ "VRN-CB-TN04": {
+  "images": [
+   "ac-tan-chelsea-1.jpg",
+   "ac-tan-chelsea-2.jpg",
+   "ac-tan-chelsea-3.jpg",
+   "ac-tan-chelsea-4.jpg",
+   "ac-tan-chelsea-5.jpg",
+   "ac-tan-chelsea-6.jpg",
+   "ac-tan-chelsea-7.jpg",
+   "ac-tan-chelsea-8.jpg",
+   "ac-tan-chelsea-9.jpg",
+   "ac-tan-chelsea-10.jpg"
+  ],
+  "cutoutImage": "",
+  "videos": [
+   {
+    "url": "ac-video-40728669.mp4",
+    "poster": "ac-video-40728669.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.zappos.com/product/8753683/color/42036"
+ },
+ "VRN-CB-SD05": {
+  "images": [
+   "ac-sand-chelsea-1.jpg",
+   "ac-sand-chelsea-2.jpg"
+  ],
+  "cutoutImage": "ac-sand-chelsea-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.mrporter.com/en-gb/mens/product/grenson/shoes/chelsea-boots/declan-suede-chelsea-boots/1647597351323321"
+ },
+ "VRN-LF-BK06": {
+  "images": [
+   "ac-black-loafer-1.jpg",
+   "ac-black-loafer-2.jpg",
+   "ac-black-loafer-3.jpg",
+   "ac-black-loafer-4.jpg",
+   "ac-black-loafer-5.jpg"
+  ],
+  "cutoutImage": "ac-black-loafer-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-33720074.mp4",
+    "poster": "ac-video-33720074.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.zappos.com/product/9982584/color/72"
+ },
+ "VRN-LF-BR07": {
+  "images": [
+   "ac-brown-loafer-1.jpg",
+   "ac-brown-loafer-2.jpg",
+   "ac-brown-loafer-3.jpg",
+   "ac-brown-loafer-4.jpg",
+   "ac-brown-loafer-5.jpg",
+   "ac-brown-loafer-6.jpg",
+   "ac-brown-loafer-7.jpg"
+  ],
+  "cutoutImage": "ac-brown-loafer-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-7609148.mp4",
+    "poster": "ac-video-7609148.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.zappos.com/product/9982584/color/1095180"
+ },
+ "VRN-SN-WH08": {
+  "images": [
+   "ac-white-sneaker-1.jpg",
+   "ac-white-sneaker-2.jpg",
+   "ac-white-sneaker-3.jpg",
+   "ac-white-sneaker-4.jpg",
+   "ac-white-sneaker-5.jpg"
+  ],
+  "cutoutImage": "ac-white-sneaker-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.mytheresa.com/eu/en/men/common-projects-original-achilles-low-sneakers-white-p00454401"
+ },
+ "LNL-SU-HV01": {
+  "images": [
+   "ac-havana-sun-1.jpg",
+   "ac-havana-sun-2.jpg",
+   "ac-havana-sun-3.jpg",
+   "ac-havana-sun-4.jpg",
+   "ac-havana-sun-5.jpg",
+   "ac-havana-sun-6.jpg",
+   "ac-havana-sun-7.jpg"
+  ],
+  "cutoutImage": "ac-havana-sun-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.harrods.com/en-gb/p/oliver-peoples-gregory-peck-tortoiseshell-sunglasses-000000000006303767"
+ },
+ "LNL-SU-TI02": {
+  "images": [
+   "ac-round-titanium-sun-1.jpg",
+   "ac-round-titanium-sun-2.jpg",
+   "ac-round-titanium-sun-3.jpg"
+  ],
+  "cutoutImage": "ac-round-titanium-sun-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-5363773.mp4",
+    "poster": "ac-video-5363773.jpg"
+   }
+  ],
+  "purchaseUrl": "https://ray-ban.com/usa/sunglasses/RB3447%20UNISEX%20round%20flash%20lenses-gold/8053672251241"
+ },
+ "LNL-SU-GP03": {
+  "images": [
+   "ac-gold-pilot-sun-1.jpg",
+   "ac-gold-pilot-sun-2.jpg",
+   "ac-gold-pilot-sun-3.jpg",
+   "ac-gold-pilot-sun-4.jpg",
+   "ac-gold-pilot-sun-5.jpg",
+   "ac-gold-pilot-sun-6.jpg"
+  ],
+  "cutoutImage": "ac-gold-pilot-sun-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-5363217.mp4",
+    "poster": "ac-video-5363217.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.johnlewis.com/ray-ban-rb3583-unisex-square-sunglasses/p3443188"
+ },
+ "LNL-SU-AV04": {
+  "images": [
+   "ac-silver-aviator-sun-1.jpg",
+   "ac-silver-aviator-sun-2.jpg"
+  ],
+  "cutoutImage": "ac-silver-aviator-sun-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.justsunnies.com.au/products/ray-ban-aviator-classic-rb3025-3025w327758"
+ },
+ "LNL-OP-HV05": {
+  "images": [
+   "ac-havana-round-optical-1.jpg",
+   "ac-havana-round-optical-2.jpg",
+   "ac-havana-round-optical-3.jpg",
+   "ac-havana-round-optical-4.jpg",
+   "ac-havana-round-optical-5.jpg",
+   "ac-havana-round-optical-6.jpg",
+   "ac-havana-round-optical-7.jpg"
+  ],
+  "cutoutImage": "ac-havana-round-optical-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://moscot.com/products/lemtosh-alternative-fit"
+ },
+ "LNL-OP-GW06": {
+  "images": [
+   "ac-gold-wire-optical-1.jpg",
+   "ac-gold-wire-optical-2.jpg",
+   "ac-gold-wire-optical-3.jpg"
+  ],
+  "cutoutImage": "",
+  "videos": [
+   {
+    "url": "ac-video-5995502.mp4",
+    "poster": "ac-video-5995502.jpg"
+   },
+   {
+    "url": "ac-video-5995403.mp4",
+    "poster": "ac-video-5995403.jpg"
+   }
+  ],
+  "purchaseUrl": "https://ray-ban.com/mea/eyeglasses/RX3447V%20MALE%20round%20metal%20optics-arista%20gold/8053672727708"
+ },
+ "LNL-OP-BK07": {
+  "images": [
+   "ac-black-round-optical-1.jpg",
+   "ac-black-round-optical-2.jpg",
+   "ac-black-round-optical-3.jpg",
+   "ac-black-round-optical-4.jpg"
+  ],
+  "cutoutImage": "ac-black-round-optical-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-7744337.mp4",
+    "poster": "ac-video-7744337.jpg"
+   }
+  ],
+  "purchaseUrl": "https://moscot.com/products/lemtosh"
+ },
+ "VLD-CH-RC01": {
+  "images": [
+   "ac-racing-chrono-1.jpg",
+   "ac-racing-chrono-2.jpg",
+   "ac-racing-chrono-3.jpg"
+  ],
+  "cutoutImage": "",
+  "videos": [],
+  "purchaseUrl": "https://www.christopherward.com/C63-39QCC3-S00K0-B1.html"
+ },
+ "VLD-CH-BK02": {
+  "images": [
+   "ac-black-chrono-1.jpg",
+   "ac-black-chrono-2.jpg",
+   "ac-black-chrono-3.jpg",
+   "ac-black-chrono-4.jpg"
+  ],
+  "cutoutImage": "ac-black-chrono-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.tagheuer.com/int/en/timepieces/collections/tag-heuer-carrera/42-mm-th20-00/CBN2010.BA0642.html"
+ },
+ "VLD-CH-ST03": {
+  "images": [
+   "ac-steel-chrono-1.jpg"
+  ],
+  "cutoutImage": "ac-steel-chrono-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-31041504.mp4",
+    "poster": "ac-video-31041504.jpg"
+   },
+   {
+    "url": "ac-video-12178371.mp4",
+    "poster": "ac-video-12178371.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.longines.com/p/watch-longines-spirit-chronograph-l3-820-4-53-6"
+ },
+ "VLD-DV-PR04": {
+  "images": [
+   "ac-diver-300-1.jpg",
+   "ac-diver-300-2.jpg",
+   "ac-diver-300-3.jpg",
+   "ac-diver-300-4.jpg",
+   "ac-diver-300-5.jpg"
+  ],
+  "cutoutImage": "ac-diver-300-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://www.thbaker.co.uk/hamilton-khaki-navy-scuba-automatic-orange-black-watch-h82395331"
+ },
+ "VLD-DV-GM05": {
+  "images": [
+   "ac-gmt-diver-1.jpg"
+  ],
+  "cutoutImage": "ac-gmt-diver-cut.jpg",
+  "videos": [],
+  "purchaseUrl": "https://lepage.fr/en/10946-tudor-black-bay-gmt-automatic-watch-pepsi-bezel-black-dial-steel-bracelet-41-mm-m79830rb-0001.html"
+ },
+ "VLD-DR-WH06": {
+  "images": [
+   "ac-white-dress-1.jpg",
+   "ac-white-dress-2.jpg",
+   "ac-white-dress-3.jpg"
+  ],
+  "cutoutImage": "ac-white-dress-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-8322201.mp4",
+    "poster": "ac-video-8322201.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.selfridges.com/GB/en/cat/longines-l47788124-elegant-18ct-rose-gold-and-leather-watch_757-10001-617970/"
+ },
+ "VLD-DR-SV07": {
+  "images": [
+   "ac-silver-dress-1.jpg",
+   "ac-silver-dress-2.jpg",
+   "ac-silver-dress-3.jpg",
+   "ac-silver-dress-4.jpg"
+  ],
+  "cutoutImage": "ac-silver-dress-cut.jpg",
+  "videos": [
+   {
+    "url": "ac-video-15291803.mp4",
+    "poster": "ac-video-15291803.jpg"
+   }
+  ],
+  "purchaseUrl": "https://www.longines.com/en-us/p/watch-longines-master-collection-l2-128-8-87-3"
+ }
+}
