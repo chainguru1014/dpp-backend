@@ -2,7 +2,8 @@
 // Demo data (client 2026-11-30): three premium companies, each with its own
 // brand and categories — shoes (Varenne, Milan), eyewear (Maison Lunel,
 // Paris) and watches (Valdier, Geneva) — with full passports, every code
-// type and 60 days of shopper scans. The brands are fictional.
+// type and 60 days of shopper scans. The brands are fictional (no website,
+// so the app shows no "Buy online" link for them).
 // Run on the server from the backend folder, with the pictures already in
 // dist/uploads (ac-*.jpg, brand-*-logo.png, brand-*-cover.jpg):
 //   node scripts/seed-accessories-demo.js
@@ -44,21 +45,21 @@ const IMAGES = JSON.parse(fs.readFileSync(path.join(__dirname, 'seed-accessories
 const COMPANIES = {
   shoes: {
     email: 'atelier@varenne-demo.example', name: 'Varenne Calzoleria S.r.l.', title: 'Luxury shoemaker', companyType: 'apparelTextiles',
-    brand: { name: 'Varenne', detail: 'Goodyear-welted shoes made by hand in the Marche since 1952', tagline: 'Calzoleria · Milano', websiteUrl: 'https://varenne-demo.example', logoUrl: 'brand-varenne-logo.png', coverUrl: 'brand-varenne-cover.jpg' },
+    brand: { name: 'Varenne', detail: 'Goodyear-welted shoes made by hand in the Marche since 1952', tagline: 'Calzoleria · Milano', websiteUrl: '', logoUrl: 'brand-varenne-logo.png', coverUrl: 'brand-varenne-cover.jpg' },
     steps: [['Montegranaro Workshop', 'finalInspection'], ['Montegranaro Workshop', 'packing'], ['Milan DC', 'shipping'], ['Tokyo DC', 'receiving'], ['Ginza Boutique', 'storeReceipt'], ['Milan Repair Atelier', 'returnCheck']],
-    service: { email: 'service@varenne-demo.example', phone: '+39 02 0000 1952', web: 'https://varenne-demo.example' },
+    service: { email: 'service@varenne-demo.example', phone: '+39 02 0000 1952', web: '' },
   },
   glasses: {
     email: 'atelier@lunel-demo.example', name: 'Maison Lunel SAS', title: 'Luxury eyewear maker', companyType: 'retailSupermarkets',
-    brand: { name: 'Maison Lunel', detail: 'Hand-finished acetate and titanium frames from the Jura', tagline: 'Lunetier · Paris', websiteUrl: 'https://lunel-demo.example', logoUrl: 'brand-lunel-logo.png', coverUrl: 'brand-lunel-cover.jpg' },
+    brand: { name: 'Maison Lunel', detail: 'Hand-finished acetate and titanium frames from the Jura', tagline: 'Lunetier · Paris', websiteUrl: '', logoUrl: 'brand-lunel-logo.png', coverUrl: 'brand-lunel-cover.jpg' },
     steps: [['Morez Workshop', 'finalInspection'], ['Morez Workshop', 'packing'], ['Paris DC', 'shipping'], ['Tokyo DC', 'receiving'], ['Omotesando Boutique', 'storeReceipt'], ['Paris Repair Atelier', 'returnCheck']],
-    service: { email: 'service@lunel-demo.example', phone: '+33 1 00 00 18 76', web: 'https://lunel-demo.example' },
+    service: { email: 'service@lunel-demo.example', phone: '+33 1 00 00 18 76', web: '' },
   },
   watches: {
     email: 'manufacture@valdier-demo.example', name: 'Valdier Manufacture SA', title: 'Swiss watch manufacture', companyType: 'metalworkingManufacturing',
-    brand: { name: 'Valdier', detail: 'Mechanical watches assembled and regulated in the Vallée de Joux', tagline: 'Genève', websiteUrl: 'https://valdier-demo.example', logoUrl: 'brand-valdier-logo.png', coverUrl: 'brand-valdier-cover.jpg' },
+    brand: { name: 'Valdier', detail: 'Mechanical watches assembled and regulated in the Vallée de Joux', tagline: 'Genève', websiteUrl: '', logoUrl: 'brand-valdier-logo.png', coverUrl: 'brand-valdier-cover.jpg' },
     steps: [['Le Sentier Manufacture', 'finalInspection'], ['Le Sentier Manufacture', 'packing'], ['Geneva DC', 'shipping'], ['Tokyo DC', 'receiving'], ['Ginza Boutique', 'storeReceipt'], ['Geneva Service Centre', 'returnCheck']],
-    service: { email: 'service@valdier-demo.example', phone: '+41 22 000 18 90', web: 'https://valdier-demo.example' },
+    service: { email: 'service@valdier-demo.example', phone: '+41 22 000 18 90', web: '' },
   },
 };
 
