@@ -145,25 +145,29 @@ exports.transcribe = async (req: any, res: any) => {
     }
 };
 
-exports.recommendations = async (req: any, res: any) => {
-    try {
-        const { ownerId, ownerKind, preferences } = req.body || {};
+// The picks for one request: the catalogue, the shopper's history, and the
+// AI's ranking (slow: a few seconds), or the cached ranking when nothing it
+// depends on changed (see RecommendationCache).
+async function inputsFor(reqBody: any) {
+        const { ownerId, ownerKind, preferences } = reqBody || {};
         // How many picks (the Recommend page asks for 9); products never to
         // pick (the one being looked at, the ones the shopper said no to).
         // The Recommend page asks for as many as there are (best first).
-        const count = Math.max(1, Math.min(60, parseInt(req.body?.count, 10) || 8));
-        const exclude = new Set((Array.isArray(req.body?.excludeIds) ? req.body.excludeIds : []).map(String));
+        const count = Math.max(1, Math.min(60, parseInt(reqBody?.count, 10) || 8));
+        const exclude = new Set((Array.isArray(reqBody?.excludeIds) ? reqBody.excludeIds : []).map(String));
         // A signed-in shopper (user_id): their history is read here and
         // analysed with the product they are looking at (currentProductId).
         let prefs = preferences;
-        const userId = req.body?.user_id;
-        const currentProductId = req.body?.currentProductId ? String(req.body.currentProductId) : '';
+        let history: any = null;
+        const userId = reqBody?.user_id;
+        const currentProductId = reqBody?.currentProductId ? String(reqBody.currentProductId) : '';
         if (userId) {
             const h = await shopperHistory(String(userId), currentProductId);
             if (h) {
                 h.dislikedIds.forEach((id: string) => exclude.add(id));
-                const { dislikedIds, ...history } = h;
-                prefs = { ...(preferences || {}), ...history };
+                const { dislikedIds, ...rest } = h;
+                history = rest;
+                prefs = { ...(preferences || {}), ...rest };
             }
         }
         if (currentProductId) exclude.add(currentProductId);
@@ -177,9 +181,10 @@ exports.recommendations = async (req: any, res: any) => {
             }
         }
         const products = (await Product.find(filter).limit(60).lean()).filter((p: any) => !exclude.has(String(p._id)));
-        if (!products.length) {
-            return res.json({ status: 'success', data: [] });
-        }
+        return { products, prefs, count, history, preferences: preferences || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
+}
+
+async function rankWithAi(products: any[], prefs: any, count: number) {
 
         const catalogue = products.map((p: any) => ({
             id: String(p._id),
@@ -215,29 +220,95 @@ exports.recommendations = async (req: any, res: any) => {
         } catch (e) {
             ranked = [];
         }
-        const byId: any = {};
-        products.forEach((p: any) => {
-            byId[String(p._id)] = p;
-        });
         const reasons: any = {};
-        const ordered = ranked
-            .map((r: any) => {
-                const id = typeof r === 'string' ? r : r && r.id;
-                if (r && r.reason) reasons[id] = r.reason;
-                return byId[id];
-            })
-            .filter(Boolean);
-        // Fewer picks than asked for: filled up from the rest of the catalogue.
-        // Each product once (the AI can name one twice), then filled up.
+        const ids: string[] = [];
+        ranked.forEach((r: any) => {
+            const id = String(typeof r === 'string' ? r : (r && r.id) || '');
+            if (!id || ids.includes(id)) return;
+            ids.push(id);
+            if (r && r.reason) reasons[id] = r.reason;
+        });
+        return { ids, reasons };
+}
+
+// The ranked ids as the products to send: each once, missing ones filled
+// up from the rest of the catalogue, at most `count`.
+function picksFrom(products: any[], ids: string[], reasons: any, count: number) {
+        const byId: any = {};
+        products.forEach((p: any) => { byId[String(p._id)] = p; });
         const seen = new Set<string>();
-        const unique = ordered.filter((p: any) => { const id = String(p._id); if (seen.has(id)) return false; seen.add(id); return true; });
-        const filled = [...unique, ...products.filter((p: any) => !seen.has(String(p._id)))].slice(0, count);
-        const result = filled.map((p: any) => ({
-            ...p,
-            ai_reason: reasons[String(p._id)] || undefined,
-        }));
-        res.json({ status: 'success', data: result });
+        const ordered = ids.map((id) => byId[id]).filter((p: any) => p && !seen.has(String(p._id)) && seen.add(String(p._id)));
+        const filled = [...ordered, ...products.filter((p: any) => !seen.has(String(p._id)))].slice(0, count);
+        return filled.map((p: any) => ({ ...p, ai_reason: reasons[String(p._id)] || undefined }));
+}
+// ---- Cached picks (client 2026-11-30: the Recommend page was slow) ----
+// Every request's AI ranking is kept (RecommendationCache). The same inputs
+// again: the kept ranking at once. Only the shopper's history or the
+// catalogue changed (a scan, a like): the kept ranking at once, and a new one
+// worked out in the background for next time. New preferences (or the first
+// time): worked out now. A like / dislike / cart / favourite change works the
+// shopper's picks out again in the background (warmRecommendations), so they
+// are ready before the page is opened.
+const crypto = require('crypto');
+const RecommendationCache = require('../models/recommendationCacheModel');
+const sha = (v: any) => crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex');
+function cacheKey(b: any) {
+    const ex = (Array.isArray(b?.excludeIds) ? b.excludeIds : []).map(String).sort();
+    return sha({ u: String(b?.user_id || ''), c: String(b?.currentProductId || ''), n: parseInt(b?.count, 10) || 8, o: String(b?.ownerId || ''), k: String(b?.ownerKind || ''), x: ex });
+}
+const sigOf = (inp: any) => sha({
+    p: inp.preferences,
+    h: inp.history,
+    cat: inp.products.map((p: any) => `${p._id}:${p.updatedAt ? new Date(p.updatedAt).getTime() : ''}`),
+});
+const refreshing = new Set<string>();
+async function computeAndStore(reqBody: any, inp?: any) {
+    const input = inp || await inputsFor(reqBody);
+    if (!input.products.length) return { input, ids: [], reasons: {} };
+    const { ids, reasons } = await rankWithAi(input.products, input.prefs, input.count);
+    await RecommendationCache.updateOne(
+        { key: input.key },
+        { $set: { userId: input.userId, sig: sigOf(input), prefsSig: sha(input.preferences), ids, reasons, body: reqBody } },
+        { upsert: true },
+    ).catch(() => {});
+    return { input, ids, reasons };
+}
+function refreshInBackground(reqBody: any, key: string) {
+    if (refreshing.has(key)) return;
+    refreshing.add(key);
+    computeAndStore(reqBody).catch(() => {}).finally(() => refreshing.delete(key));
+}
+// After a like / dislike / cart / favourite change: this shopper's kept
+// picks are worked out again, one request after another.
+async function warmRecommendations(userId: string) {
+    if (!userId) return;
+    const rows = await RecommendationCache.find({ userId: String(userId) }).sort({ updatedAt: -1 }).limit(4).lean().catch(() => []);
+    for (const r of rows) {
+        if (refreshing.has(r.key)) continue;
+        refreshing.add(r.key);
+        try { await computeAndStore(r.body); } catch (e) { /* kept as it was */ } finally { refreshing.delete(r.key); }
+    }
+}
+exports.warmRecommendations = warmRecommendations;
+
+exports.recommendations = async (req: any, res: any) => {
+    try {
+        const reqBody = req.body || {};
+        const input = await inputsFor(reqBody);
+        if (!input.products.length) return res.json({ status: 'success', data: [] });
+        const kept = await RecommendationCache.findOne({ key: input.key }).lean().catch(() => null);
+        if (kept && kept.sig === sigOf(input)) {
+            return res.json({ status: 'success', cached: true, data: picksFrom(input.products, kept.ids || [], kept.reasons || {}, input.count) });
+        }
+        if (kept && kept.prefsSig === sha(input.preferences)) {
+            res.json({ status: 'success', cached: true, data: picksFrom(input.products, kept.ids || [], kept.reasons || {}, input.count) });
+            refreshInBackground(reqBody, input.key);
+            return undefined;
+        }
+        const { ids, reasons } = await computeAndStore(reqBody, input);
+        return res.json({ status: 'success', data: picksFrom(input.products, ids, reasons, input.count) });
     } catch (err: any) {
-        res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
+        return res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
     }
 };
+
