@@ -67,12 +67,10 @@ const socketIo = new Server(server, {
 // @ts-ignore
 global.io = socketIo;
 
+// Live notification counts for the app and the admin site.
+require('./controllers/notificationController').attachNotificationSockets(socketIo);
+
 socketIo.on('connection', (socket: any) => {
-    console.log('A user connected');
-  
-    socket.on('disconnect', () => {
-      console.log('User disconnected');
-    });
   
     socket.on('message', (data: any) => {
       console.log('Received message:', data);

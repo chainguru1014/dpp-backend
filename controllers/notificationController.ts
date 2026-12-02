@@ -7,11 +7,77 @@ const toObjectIdIfValid = (value: any) => {
     return mongoose.Types.ObjectId.isValid(str) ? new mongoose.Types.ObjectId(str) : null;
 };
 
-const emitUpdate = () => {
+// ----- Live unread counts over socket.io (2026-12-02) -----
+// The app and the admin site no longer poll /unread-count: each connects a
+// socket with its sign-in token and who it reads for, joins the room
+// "n:<kind>:<id>", gets its count at once, and a new count whenever a
+// notification for it is created, read or removed.
+const jwt = require('jsonwebtoken');
+const KINDS = ['User', 'Company'];
+const roomOf = (kind: string, id: any) => `n:${kind}:${String(id)}`;
+const io = () => {
+    // @ts-ignore
+    return global.io || null;
+};
+
+const countFor = async (kind: string, recipientObjId: any) => {
+    const query = buildReaderQuery(kind, recipientObjId);
+    if (!query) return 0;
+    return Notification.countDocuments({ ...query, readBy: { $ne: recipientObjId } });
+};
+
+/** Send the reader's unread count to their open sockets (if any). */
+const pushCount = async (kind: string, id: any) => {
     try {
-        // @ts-ignore
-        global.io && global.io.emit('notifications:updated');
-    } catch (e) { /* socket optional */ }
+        const server = io();
+        const objId = toObjectIdIfValid(id);
+        if (!server || !objId) return;
+        const room = roomOf(kind, objId);
+        if (!server.sockets.adapter.rooms.get(room)?.size) return;
+        server.to(room).emit('notifications:count', { count: await countFor(kind, objId) });
+    } catch (e) { /* sockets are optional */ }
+};
+/** Every connected app user (a broadcast was added, changed or removed). */
+const pushAllUsers = async () => {
+    try {
+        const server = io();
+        if (!server) return;
+        const rooms = [...server.sockets.adapter.rooms.keys()].filter((r: string) => r.startsWith('n:User:'));
+        await Promise.all(rooms.map((r: string) => pushCount('User', r.slice('n:User:'.length))));
+    } catch (e) { /* sockets are optional */ }
+};
+/** After a notification for `recipient` (or a broadcast) changed. */
+const pushFor = (doc: any) => {
+    if (doc?.audience === 'all_users') return pushAllUsers();
+    const id = doc?.recipient?.id;
+    if (!id) return Promise.resolve();
+    return Promise.all(KINDS.map((k) => pushCount(k, id)));
+};
+
+/**
+ * Called once from server.ts with the socket.io server. A socket that sends
+ * { token, recipientId, recipientKind } in its handshake `auth` (a valid
+ * sign-in token) joins its reader's room and gets the count straight away.
+ */
+const attachNotificationSockets = (server: any) => {
+    server.on('connection', async (socket: any) => {
+        try {
+            const auth = socket.handshake?.auth || {};
+            const recipientObjId = toObjectIdIfValid(auth.recipientId);
+            const kind = KINDS.includes(auth.recipientKind) ? auth.recipientKind : 'User';
+            if (!auth.token || !recipientObjId || !process.env.JWT_SECRET) return;
+            try {
+                jwt.verify(String(auth.token), process.env.JWT_SECRET);
+            } catch (e) {
+                socket.emit('notifications:error', { message: 'Please sign in again.' });
+                return;
+            }
+            socket.join(roomOf(kind, recipientObjId));
+            socket.emit('notifications:count', { count: await countFor(kind, recipientObjId) });
+        } catch (e) {
+            console.error('notification socket:', e);
+        }
+    });
 };
 
 /**
@@ -31,7 +97,7 @@ const createNotification = async (opts: any) => {
             data: opts.data || {},
             createdBy: opts.createdBy || {}
         });
-        emitUpdate();
+        pushFor(doc);
         return doc;
     } catch (err) {
         console.error('createNotification failed:', err);
@@ -91,10 +157,7 @@ exports.unreadCount = async (req: any, res: any, next: any) => {
         if (!query) {
             return res.status(200).json({ status: 'success', count: 0 });
         }
-        const docs = await Notification.find(query).select('readBy').lean();
-        const count = docs.filter(
-            (d: any) => !(Array.isArray(d.readBy) && d.readBy.some((id: any) => String(id) === String(recipientObjId)))
-        ).length;
+        const count = await countFor(recipientKind, recipientObjId);
         return res.status(200).json({ status: 'success', count });
     } catch (error) {
         next(error);
@@ -110,7 +173,7 @@ exports.markRead = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'id and recipient_id are required' });
         }
         await Notification.updateOne({ _id: notifObjId }, { $addToSet: { readBy: recipientObjId } });
-        emitUpdate();
+        KINDS.forEach((k) => pushCount(k, recipientObjId));
         return res.status(200).json({ status: 'success' });
     } catch (error) {
         next(error);
@@ -127,7 +190,7 @@ exports.markAllRead = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'recipient_id is required' });
         }
         await Notification.updateMany(query, { $addToSet: { readBy: recipientObjId } });
-        emitUpdate();
+        pushCount(recipientKind, recipientObjId);
         return res.status(200).json({ status: 'success' });
     } catch (error) {
         next(error);
@@ -185,7 +248,7 @@ exports.createSystem = async (req: any, res: any, next: any) => {
             is_active: isActive,
             createdBy
         });
-        emitUpdate();
+        pushAllUsers();
         return res.status(201).json({ status: 'success', data: doc });
     } catch (error) {
         next(error);
@@ -216,7 +279,7 @@ exports.updateSystem = async (req: any, res: any, next: any) => {
         if (!doc) {
             return res.status(404).json({ status: 'fail', message: 'Notification not found' });
         }
-        emitUpdate();
+        pushAllUsers();
         return res.status(200).json({ status: 'success', data: doc });
     } catch (error) {
         next(error);
@@ -238,7 +301,7 @@ exports.removeSystem = async (req: any, res: any, next: any) => {
         if (!doc) {
             return res.status(404).json({ status: 'fail', message: 'Notification not found' });
         }
-        emitUpdate();
+        pushAllUsers();
         return res.status(200).json({ status: 'success' });
     } catch (error) {
         next(error);
@@ -246,3 +309,4 @@ exports.removeSystem = async (req: any, res: any, next: any) => {
 };
 
 exports.createNotification = createNotification;
+exports.attachNotificationSockets = attachNotificationSockets;
