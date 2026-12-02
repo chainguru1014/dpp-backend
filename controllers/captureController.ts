@@ -279,6 +279,8 @@ exports.list = async (req: any, res: any, next: any) => {
         let docs: any[] = await CaptureRecord.find(filter).sort({ capturedAt: -1 }).skip(skip).limit(paged ? limit + 1 : limit).lean();
         const hasMore = paged && docs.length > limit;
         if (hasMore) docs = docs.slice(0, limit);
+        // The whole count, so the app shows "1 - 6 of 23", not "10+" (2026-12-02).
+        const total = paged ? (hasMore ? await CaptureRecord.countDocuments(filter) : skip + docs.length) : docs.length;
 
         // What the app's capture card and review rows show for each capture.
         const productIds = [...new Set(docs.map((d) => d.productId).filter((id) => mongoose.Types.ObjectId.isValid(id)))];
@@ -299,7 +301,7 @@ exports.list = async (req: any, res: any, next: any) => {
 
         res.status(200).json({
             status: 'success',
-            data: { docs, hasMore }
+            data: { docs, hasMore, total }
         });
     } catch (error) {
         next(error);
