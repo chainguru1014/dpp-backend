@@ -100,7 +100,10 @@ const syncCompanyProducts = async (brand: any) => {
 
 // The live brand for a saved copy (a followed brand, a favorite's snapshot):
 // matched by website host, else by name. Null when none matches.
-const hostOf = (url: any) => text(url).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+// The site's address without scheme, "www." or a trailing slash. The path
+// counts: brands can share a host (dpp.innosynch.com/site/varenne and
+// /site/maison-lunel), so the host alone named the wrong brand (2026-12-02).
+const hostOf = (url: any) => text(url).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 let brandCache: { at: number; list: any[] } = { at: 0, list: [] };
 const liveBrandFor = async ({ websiteUrl, name }: any) => {
     if (Date.now() - brandCache.at > 30000) {
