@@ -57,7 +57,7 @@ const COMPANIES = {
   },
   watches: {
     email: 'manufacture@valdier-demo.example', name: 'Valdier Manufacture SA', title: 'Swiss watch manufacture', companyType: 'watchesJewellery',
-    brand: { name: 'Valdier', detail: 'Mechanical watches assembled and regulated in the Vallée de Joux', tagline: 'Genève', websiteUrl: '', logoUrl: 'brand-valdier-logo.png', coverUrl: 'brand-valdier-cover.jpg' },
+    brand: { name: 'Valdier', detail: 'Mechanical watches assembled and regulated in the Vallée de Joux', tagline: 'Horlogerie · Genève', websiteUrl: '', logoUrl: 'brand-valdier-logo.png', coverUrl: 'brand-valdier-cover.jpg' },
     steps: [['Le Sentier Manufacture', 'finalInspection'], ['Le Sentier Manufacture', 'packing'], ['Geneva DC', 'shipping'], ['Tokyo DC', 'receiving'], ['Ginza Boutique', 'storeReceipt'], ['Geneva Service Centre', 'returnCheck']],
     service: { email: 'service@valdier-demo.example', phone: '+41 22 000 18 90', web: '' },
   },
