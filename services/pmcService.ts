@@ -6,6 +6,7 @@ const { SOURCE_TYPES } = require('../utils/pmcConstants');
 const { parseGs1 } = require('../utils/gs1');
 const Product = require('../models/productModel');
 const { normalizeProductMedia } = require('../utils/productMedia');
+const { identifierLookupValues } = require('../utils/tagId');
 
 const CODE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -133,7 +134,8 @@ const lookupProductForIdentifier = async (source_type: string, raw_value: string
     const normalizedRawValue = String(raw_value || '').trim();
     if (!normalizedRawValue) return null;
 
-    const exact = await ProductIdentifier.findOne({ raw_value: normalizedRawValue });
+    // A tag ID may be stored as 04A23B1C, 04:a2:3b:1c, ... (see utils/tagId).
+    const exact = await ProductIdentifier.findOne({ raw_value: { $in: identifierLookupValues(normalizedRawValue) } });
     if (exact) return exact;
 
     const gs1 = parseGs1(normalizedRawValue);
@@ -154,16 +156,21 @@ const findRegisteredProduct = async (sourceType: string, rawValue: string) => {
     if (!mapping) return null;
     const product = await Product.findById(mapping.product_id);
     if (!product) return { missingProduct: true };
+    // Matched on the tag itself: use the stored spelling and type, so a tag
+    // paired with one item returns that item's passport (not a new one).
+    const matchedRaw = identifierLookupValues(rawValue).includes(mapping.raw_value);
     const pmc = await resolvePmc({
         product_id: mapping.product_id,
         company_id: mapping.company_id,
-        source_type: sourceType,
-        raw_value: rawValue
+        source_type: matchedRaw ? (mapping.source_type || sourceType) : sourceType,
+        raw_value: matchedRaw ? mapping.raw_value : rawValue
     });
     return {
         data: {
             ...normalizeProductMedia(product?._doc || {}),
-            pmc_code: pmc?.pmc_code || null
+            pmc_code: pmc?.pmc_code || null,
+            // The item number when the tag is paired with one printed code.
+            pmc_qrcode_id: pmc?.qrcode_id ?? null
         }
     };
 };

@@ -8,6 +8,7 @@ const { parseGs1 } = require('../utils/gs1');
 const { resolvePmc } = require('../services/pmcService');
 const QRcode = require('../models/qrcodeModel');
 const { resolveCompanyScope } = require('../utils/companyScope');
+const { normalizeIdentifierValue, identifierLookupValues } = require('../utils/tagId');
 
 // Admin registers a barcode/GTIN (or an NFC/RFID tag ID) against a product
 // ahead of time, so a later scan of that identifier — by anyone, not just
@@ -22,7 +23,7 @@ exports.register = async (req: any, res: any, next: any) => {
         if (!SOURCE_TYPES.includes(source_type)) {
             return next(new AppError(400, 'fail', `source_type must be one of: ${SOURCE_TYPES.join(', ')}`));
         }
-        const normalizedRawValue = String(raw_value || '').trim();
+        const normalizedRawValue = normalizeIdentifierValue(source_type, raw_value);
         if (!normalizedRawValue) {
             return next(new AppError(400, 'fail', 'raw_value is required'));
         }
@@ -85,7 +86,7 @@ exports.bulkRegister = async (req: any, res: any, next: any) => {
         const errors: any[] = [];
 
         for (const row of rows) {
-            const normalizedRawValue = String(row?.raw_value || '').trim();
+            const normalizedRawValue = normalizeIdentifierValue(source_type, row?.raw_value);
             if (!normalizedRawValue) {
                 skipped++;
                 continue;
@@ -157,7 +158,7 @@ exports.pair = async (req: any, res: any, next: any) => {
         const errors: { qrcode_id: any; raw_value: string; message: string }[] = [];
 
         for (const row of pairs) {
-            const rawValue = String(row?.raw_value || '').trim();
+            const rawValue = normalizeIdentifierValue(source_type, row?.raw_value);
             const qrcodeId = Number(row?.qrcode_id);
             const fail = (message: string) => errors.push({ qrcode_id: row?.qrcode_id, raw_value: rawValue, message });
             if (!rawValue || !Number.isInteger(qrcodeId) || qrcodeId < 1) {
@@ -171,7 +172,7 @@ exports.pair = async (req: any, res: any, next: any) => {
                 }
                 // Already used somewhere? resolvePmc would quietly return the
                 // other item's passport, so check before calling it.
-                const existing = await PmcIdentifier.findOne({ raw_value: rawValue });
+                const existing = await PmcIdentifier.findOne({ raw_value: { $in: identifierLookupValues(rawValue) } });
                 if (existing) {
                     const owner = await PMC.findById(existing.pmc_id).select('product_id qrcode_id').lean();
                     if (owner && String(owner.product_id) === String(product._id) && owner.qrcode_id === qrcodeId) {
@@ -183,7 +184,7 @@ exports.pair = async (req: any, res: any, next: any) => {
                     }
                     continue;
                 }
-                const mapping = await ProductIdentifier.findOne({ raw_value: rawValue }).select('product_id').lean();
+                const mapping = await ProductIdentifier.findOne({ raw_value: { $in: identifierLookupValues(rawValue) } }).select('product_id').lean();
                 if (mapping && String(mapping.product_id) !== String(product._id)) {
                     fail('This tag is already registered to another product.');
                     continue;
