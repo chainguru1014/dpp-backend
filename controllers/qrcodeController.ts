@@ -758,6 +758,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 { $unwind: '$p' },
                 { $group: {
                     _id: '$product_id',
+                    productName: { $first: '$p.name' },
                     itemCategory: { $first: { $ifNull: ['$p.itemCategory', 'others'] } },
                     skuStyleNumber: { $first: '$p.skuStyleNumber' },
                     originCountry: { $first: '$p.traceabilityEsg.madeIn' },
@@ -869,6 +870,9 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             const storeKeys = new Set((row.ips || []).filter(Boolean).map((ip: string, i: number) => `${ip}|${(row.cities || [])[i] || ''}`));
 
             return {
+                // The product itself, so a row can open its Product Journey.
+                productId: row._id,
+                productName: row.productName || '',
                 itemCategory: row.itemCategory,
                 skuStyleNumber: row.skuStyleNumber || '',
                 originCountry: row.originCountry || '',
