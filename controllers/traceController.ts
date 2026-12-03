@@ -8,6 +8,7 @@ const ProductIdentifier = require('../models/productIdentifierModel');
 const ScanRecord = require('../models/scanRecordModel');
 const CaptureRecord = require('../models/captureRecordModel');
 const OwnershipTransfer = require('../models/ownershipTransferModel');
+const ProductHolding = require('../models/productHoldingModel');
 const AppError = require('../utils/appError');
 const { extractProductFromQrUrl } = require('../utils/publicUrl');
 const { parseGs1 } = require('../utils/gs1');
@@ -22,6 +23,18 @@ const { buildProductLifecycle } = require('../utils/productLifecycle');
 // the places they happened.
 
 const EVENT_LIMIT = 300;
+
+// A company sees the products it created and the ones whose items it holds
+// in the ownership ledger (e.g. made under another account, then transferred
+// to it), the same products as on its Products page (2026-12-03: Product
+// Journey said "Product not found" for a held product).
+const heldProductIds = async (companyId: any) => (await ProductHolding.find({
+    'owner.kind': 'Company', 'owner.id': companyId, quantity: { $gt: 0 }
+}).select('product_id').lean()).map((h: any) => h.product_id);
+const inScope = async (product: any, scope: any) => {
+    if (!scope.companyId || String(product.company_id) === String(scope.companyId)) return true;
+    return !!(await ProductHolding.exists({ product_id: product._id, 'owner.kind': 'Company', 'owner.id': scope.companyId, quantity: { $gt: 0 } }));
+};
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const productSummary = (product: any) => ({
@@ -183,7 +196,7 @@ exports.search = async (req: any, res: any, next: any) => {
             if (!id || !mongoose.Types.ObjectId.isValid(String(id))) return null;
             const product = await Product.findOne({ _id: id, is_deleted: { $ne: true } });
             if (!product) return null;
-            if (scope.companyId && String(product.company_id) !== String(scope.companyId)) return null;
+            if (!(await inScope(product, scope))) return null;
             return product;
         };
         const send = (data: any) => res.status(200).json({ status: 'success', data });
@@ -257,7 +270,9 @@ exports.search = async (req: any, res: any, next: any) => {
         // 7. Part of a product name, model or style number.
         const text = { $regex: escapeRegex(q), $options: 'i' };
         const filter: any = { is_deleted: { $ne: true }, $or: [{ name: text }, { model: text }, { skuStyleNumber: text }] };
-        if (scope.companyId) filter.company_id = scope.companyId;
+        if (scope.companyId) {
+            filter.$and = [{ $or: [{ company_id: scope.companyId }, { _id: { $in: await heldProductIds(scope.companyId) } }] }];
+        }
         const products = await Product.find(filter).sort({ _id: -1 }).limit(20);
         if (products.length === 1) return send(await productResult(products[0], 'Product'));
         return send({ type: 'list', products: products.map(productSummary) });
@@ -280,7 +295,7 @@ exports.getItem = async (req: any, res: any, next: any) => {
             return next(new AppError(400, 'fail', 'Invalid item'), req, res, next);
         }
         const product = await Product.findOne({ _id: productId, is_deleted: { $ne: true } });
-        if (!product || (scope.companyId && String(product.company_id) !== String(scope.companyId))) {
+        if (!product || !(await inScope(product, scope))) {
             return next(new AppError(404, 'fail', 'Item not found'), req, res, next);
         }
         if (!(await QRcode.exists({ product_id: product._id, qrcode_id: numericQrId }))) {
@@ -304,7 +319,7 @@ exports.getProduct = async (req: any, res: any, next: any) => {
             return next(new AppError(400, 'fail', 'Invalid product'), req, res, next);
         }
         const product = await Product.findOne({ _id: productId, is_deleted: { $ne: true } });
-        if (!product || (scope.companyId && String(product.company_id) !== String(scope.companyId))) {
+        if (!product || !(await inScope(product, scope))) {
             return next(new AppError(404, 'fail', 'Product not found'), req, res, next);
         }
         res.status(200).json({ status: 'success', data: await productResult(product, 'Product') });
