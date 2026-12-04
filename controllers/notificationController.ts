@@ -37,6 +37,28 @@ const pushCount = async (kind: string, id: any) => {
         server.to(room).emit('notifications:count', { count: await countFor(kind, objId) });
     } catch (e) { /* sockets are optional */ }
 };
+// The cart's count rides the same socket (2026-12-04): products in the
+// cart (one product added twice counts once, as the Cart page counts them),
+// sent on connect and after every add or remove, so the app never asks
+// /engagement/cart just for the number.
+const cartCountFor = async (userObjId: any) => {
+    const CartItem = require('../models/cartItemModel');
+    const Product = require('../models/productModel');
+    const ids = await CartItem.distinct('product_id', { user_id: userObjId });
+    return ids.length ? Product.countDocuments({ _id: { $in: ids } }) : 0;
+};
+/** Send an app user's cart count to their open sockets (if any). */
+const pushCartCount = async (userId: any) => {
+    try {
+        const server = io();
+        const objId = toObjectIdIfValid(userId);
+        if (!server || !objId) return;
+        const room = roomOf('User', objId);
+        if (!server.sockets.adapter.rooms.get(room)?.size) return;
+        server.to(room).emit('cart:count', { count: await cartCountFor(objId) });
+    } catch (e) { /* sockets are optional */ }
+};
+
 /** Every connected app user (a broadcast was added, changed or removed). */
 const pushAllUsers = async () => {
     try {
@@ -74,6 +96,7 @@ const attachNotificationSockets = (server: any) => {
             }
             socket.join(roomOf(kind, recipientObjId));
             socket.emit('notifications:count', { count: await countFor(kind, recipientObjId) });
+            if (kind === 'User') socket.emit('cart:count', { count: await cartCountFor(recipientObjId) });
         } catch (e) {
             console.error('notification socket:', e);
         }
@@ -310,3 +333,4 @@ exports.removeSystem = async (req: any, res: any, next: any) => {
 
 exports.createNotification = createNotification;
 exports.attachNotificationSockets = attachNotificationSockets;
+exports.pushCartCount = pushCartCount;

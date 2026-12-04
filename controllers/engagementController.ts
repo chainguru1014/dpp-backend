@@ -561,6 +561,11 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
 // client-supplied user_id.
 // ---------------------------------------------------------------------------
 const CartItem = require('../models/cartItemModel');
+// The new count to the person's open sockets (the bar's cart number), after
+// the reply: never slows or breaks the add / remove itself.
+const pushCartCountSoon = (userId: any) => {
+    setImmediate(() => { require('./notificationController').pushCartCount(userId).catch(() => {}); });
+};
 
 const cartKey = (req: any, source: any) => {
     const mongoose = require('mongoose');
@@ -596,6 +601,7 @@ exports.addCartItem = async (req: any, res: any, next: any) => {
             { user_id: userId, product_id: productId, token_id: tokenId },
             { upsert: true, new: true, setDefaultsOnInsert: true }
         );
+        pushCartCountSoon(userId);
         return res.status(200).json({ status: 'success', added: true });
     } catch (error) {
         next(error);
@@ -610,6 +616,7 @@ exports.removeCartItem = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'product_id is required' });
         }
         await CartItem.findOneAndDelete({ user_id: userId, product_id: productId, token_id: tokenId });
+        pushCartCountSoon(userId);
         return res.status(200).json({ status: 'success', added: false });
     } catch (error) {
         next(error);
