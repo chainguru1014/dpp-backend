@@ -238,6 +238,26 @@ exports.listForProduct = async (req: any, res: any, next: any) => {
             pmc_code: pmcCodeByIdentifier.get(`${doc.source_type}:${doc.raw_value}`) || null
         }));
 
+        // Every code shows its passport ID (client 2026-12-04): codes added
+        // without one (seed scripts, older imports) get it minted here, the
+        // same as at registration. resolvePmc() is idempotent, so this runs
+        // once per code and later scans keep the same PMC.
+        for (const row of enriched) {
+            if (row.pmc_code || !row.company_id) continue;
+            try {
+                const pmc = await resolvePmc({
+                    product_id: row.product_id,
+                    company_id: row.company_id,
+                    source_type: row.source_type,
+                    raw_value: row.raw_value,
+                    gs1: parseGs1(row.raw_value) || undefined
+                });
+                row.pmc_code = pmc?.pmc_code || null;
+            } catch (pmcError) {
+                console.error('PMC resolution failed while listing identifiers:', pmcError);
+            }
+        }
+
         res.status(200).json({ status: 'success', data: enriched });
     } catch (error) {
         next(error);
