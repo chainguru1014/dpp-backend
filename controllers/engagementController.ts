@@ -487,8 +487,17 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
         const html = req.body?.html ? String(req.body.html) : '';
         const attachmentDataUrl = req.body?.attachmentDataUrl ? String(req.body.attachmentDataUrl) : '';
         // Only a bare upload file name (no paths) is accepted.
-        const imageFileRaw = String(req.body?.imageFile || '').trim();
-        const imageFile = /^[\w.-]+\.(jpe?g|png|webp)$/i.test(imageFileRaw) && !imageFileRaw.startsWith('.') ? imageFileRaw : '';
+        // `imageFiles` (up to 3, in order, e.g. a brand's logo then its cover,
+        // client 2026-12-06) or the older single `imageFile`; `imageWidths`
+        // sets each one's width in px (280 by default).
+        const okName = (v: any) => {
+            const n = String(v || '').trim();
+            return /^[\w.-]+\.(jpe?g|png|webp)$/i.test(n) && !n.startsWith('.') ? n : '';
+        };
+        const imageFiles: string[] = (Array.isArray(req.body?.imageFiles) ? req.body.imageFiles : [req.body?.imageFile])
+            .map(okName).filter(Boolean).slice(0, 3);
+        const imageWidths: any[] = Array.isArray(req.body?.imageWidths) ? req.body.imageWidths : [];
+        const imageFile = imageFiles[0] || '';
         if (!toEmail || !content) {
             return res.status(400).json({ status: 'fail', message: 'toEmail and content are required' });
         }
@@ -526,13 +535,17 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
             // attached inline so mail apps show it without "load images".
             // The HTML is built here from the plain text — the request body
             // is XSS-escaped, so client HTML would arrive as visible tags.
-            const file = path.join(__dirname, '..', 'uploads', imageFile);
             const esc = (v: string) => v.replace(/&(?!(?:amp|lt|gt|quot|#\d+);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const para = (v: string) => `<p style="margin:0 0 14px">${esc(v).split('\n').join('<br/>')}</p>`;
-            const img = fs.existsSync(file)
-                ? '<p style="margin:0 0 14px"><img src="cid:productimage" alt="" width="280" style="width:280px;max-width:100%;height:auto;border-radius:12px;display:block"/></p>'
-                : '';
-            if (img) mail.attachments = [{ filename: imageFile, path: file, cid: 'productimage' }];
+            const shown = imageFiles
+                .map((name, i) => ({ name, file: path.join(__dirname, '..', 'uploads', name), i }))
+                .filter((x) => fs.existsSync(x.file));
+            const img = shown.map((x, k) => {
+                const w = Math.max(60, Math.min(560, Number.parseInt(String(imageWidths[x.i] ?? 280), 10) || 280));
+                const cid = k === 0 ? 'productimage' : `productimage${k + 1}`;
+                return `<p style="margin:0 0 14px"><img src="cid:${cid}" alt="" width="${w}" style="width:${w}px;max-width:100%;height:auto;border-radius:12px;display:block"/></p>`;
+            }).join('');
+            if (shown.length) mail.attachments = shown.map((x, k) => ({ filename: x.name, path: x.file, cid: k === 0 ? 'productimage' : `productimage${k + 1}` }));
             // The text in paragraphs (split at blank lines), the photo after
             // the first `imageAt` of them (product: under the sender's note;
             // brand: under the brand's details, above the note).
