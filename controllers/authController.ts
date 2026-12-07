@@ -370,9 +370,15 @@ exports.signupOtpRequest = async (req: any, res: any, next: any) => {
             return await issueOtp(signup, email, res);
         }
 
-        const { owner: existingOwner } = await findOtpOwner(email);
+        const { owner: existingOwner, actorKind: existingKind } = await findOtpOwner(email);
+        // A sign-up begun before but never confirmed (the code never entered):
+        // send a new code to it rather than calling the email taken
+        // (2026-12-07, the app's sign-up form checks this).
+        if (existingOwner && existingKind === 'User' && existingOwner.emailVerified === false && !existingOwner.profileCompleted) {
+            return await issueOtp(existingOwner, email, res);
+        }
         if (existingOwner) {
-            return res.status(409).json({ status: 'fail', message: 'This email is already registered. Please sign in instead.' });
+            return res.status(409).json({ status: 'fail', code: 'emailExists', message: 'This email is already registered. Please sign in instead.' });
         }
 
         // profileCompleted stays false so the client routes to profile
