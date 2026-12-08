@@ -159,11 +159,13 @@ const INTERPRET: Record<string, string> = {
         'maxPrice: a number in euros when they give an upper budget, else null.',
     search:
         'You turn a shopper\'s product search (typed or spoken, any language, possibly with filler words) into a catalogue search. ' +
+        'Always write query in English, translating it when the request is in another language. ' +
         'Reply with JSON {"query":"","category":null,"brand":null}. query: 1-3 short English keywords for the product ' +
         '(e.g. "wool coat", "sunglasses"), without words like "show me" or "I want". category: one of the given categories ' +
         'when the request is clearly about it, else null. brand: one of the given brands when named, else null.',
     history:
         'You turn a shopper\'s request about their own scan history (any language) into a filter. ' +
+        'Always write query in English, translating it when the request is in another language. ' +
         'Reply with JSON {"query":"","period":"all"}. query: short English keywords for the product, brand or category ' +
         '(empty when they only ask about a time). period: "today", "week" (the last 7 days), "month" (the last 30 days) or "all".',
 };
