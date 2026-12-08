@@ -432,13 +432,13 @@ exports.updateProfile = async (req: any, res: any, next: any) => {
             // default) and password are never collected here.
             const { nickname, gender, birthYear, country, avatar } = req.body;
             const birthYearStr = birthYear != null ? String(birthYear) : '';
-            if (!nickname || !gender || !country || !/^\d{4}$/.test(birthYearStr)) {
+            if (!gender || !country || !/^\d{4}$/.test(birthYearStr)) {
                 return res.status(400).json({
                     status: 'fail',
-                    message: 'Client requires nickname, gender, birthYear (4-digit year), and country'
+                    message: 'Client requires gender, birthYear (4-digit year), and country'
                 });
             }
-            updateData.nickname = String(nickname).trim();
+            updateData.nickname = String(nickname || '').trim(); // may be blank (client 2026-12-08)
             updateData.gender = gender;
             updateData.birthYear = Number(birthYearStr);
             updateData.country = country;

@@ -384,7 +384,7 @@ exports.signupOtpRequest = async (req: any, res: any, next: any) => {
         // profileCompleted stays false so the client routes to profile
         // completion after a successful verify, exactly like today.
         const owner = await User.create({
-            name: email.split('@')[0],
+            name: '', // no name from the email (client 2026-12-08)
             email,
             role: 'User',
             userType: 'client',
@@ -510,10 +510,10 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
             // GDPR data minimization: consumers provide exactly nickname/gender/
             // birthYear/country — no name, email, or phone number is ever required here.
             const birthYearNum = Number(birthYear);
-            if (!nickname || !gender || !birthYear || !country || Number.isNaN(birthYearNum) || String(birthYear).length !== 4) {
+            if (!gender || !birthYear || !country || Number.isNaN(birthYearNum) || String(birthYear).length !== 4) {
                 return res.status(400).json({
                     status: 'fail',
-                    message: 'Client requires nickname, gender, birthYear (4-digit year), and country'
+                    message: 'Client requires gender, birthYear (4-digit year), and country'
                 });
             }
         } else if (userType === 'agent') {
@@ -555,7 +555,8 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
         user.gender = gender;
 
         if (userType === 'client') {
-            user.nickname = normalizeUsername(nickname);
+            // The nickname is optional (client 2026-12-08: no name made up).
+            if (nickname !== undefined) user.nickname = nickname ? normalizeUsername(nickname) : '';
             user.birthYear = Number(birthYear);
             user.country = country;
         } else {

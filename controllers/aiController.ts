@@ -145,6 +145,49 @@ exports.transcribe = async (req: any, res: any) => {
     }
 };
 
+// POST /chat/interpret — what a shopper typed or said (any language), read
+// by the AI into the filter it means (client 2026-12-08: every voice / text
+// box acts on the meaning, not only the words). Body: { text, kind, choices }.
+//  - kind 'prefs':   { category, colour, material, style: keys from choices, maxPrice }
+//  - kind 'search':  { query: short English keywords, category, brand }
+//  - kind 'history': { query: keywords, period: today | week | month | all }
+const INTERPRET: Record<string, string> = {
+    prefs:
+        'You turn a shopper\'s description of what they like (any language) into style preferences. ' +
+        'Reply with JSON {"category":[],"colour":[],"material":[],"style":[],"maxPrice":null}. ' +
+        'Use ONLY keys listed in the given choices for each list (an empty list when none fits). ' +
+        'maxPrice: a number in euros when they give an upper budget, else null.',
+    search:
+        'You turn a shopper\'s product search (typed or spoken, any language, possibly with filler words) into a catalogue search. ' +
+        'Reply with JSON {"query":"","category":null,"brand":null}. query: 1-3 short English keywords for the product ' +
+        '(e.g. "wool coat", "sunglasses"), without words like "show me" or "I want". category: one of the given categories ' +
+        'when the request is clearly about it, else null. brand: one of the given brands when named, else null.',
+    history:
+        'You turn a shopper\'s request about their own scan history (any language) into a filter. ' +
+        'Reply with JSON {"query":"","period":"all"}. query: short English keywords for the product, brand or category ' +
+        '(empty when they only ask about a time). period: "today", "week" (the last 7 days), "month" (the last 30 days) or "all".',
+};
+
+exports.interpret = async (req: any, res: any) => {
+    try {
+        const text = String(req.body?.text || '').trim().slice(0, 500);
+        const kind = String(req.body?.kind || '');
+        if (!text || !INTERPRET[kind]) {
+            return res.status(400).json({ status: 'fail', message: 'text and a known kind are required' });
+        }
+        const choices = req.body?.choices && typeof req.body.choices === 'object' ? req.body.choices : {};
+        const out = await callOpenAI([
+            { role: 'system', content: INTERPRET[kind] },
+            { role: 'user', content: `Choices: ${JSON.stringify(choices).slice(0, 4000)}\nToday: ${new Date().toISOString().slice(0, 10)}\nRequest: ${text}` },
+        ], { json: true, temperature: 0, max_tokens: 200 });
+        let data: any = {};
+        try { data = JSON.parse(out); } catch (e) { data = {}; }
+        res.json({ status: 'success', data });
+    } catch (err: any) {
+        res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
+    }
+};
+
 // The picks for one request: the catalogue, the shopper's history, and the
 // AI's ranking (slow: a few seconds), or the cached ranking when nothing it
 // depends on changed (see RecommendationCache).
