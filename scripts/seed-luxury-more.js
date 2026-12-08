@@ -53,7 +53,7 @@ const SLUGS = {
   'VLC-LJ-BK01': 'leather-biker', 'VLC-EV-SV02': 'silver-gown', 'VLC-TX-BK03': 'dinner-jacket', 'ASR-DR-GR02': 'green-collar-dress',
   'AUR-CT-GR04': 'grey-coat', 'AUR-KN-OT05': 'oat-knit', 'LDV-SH-IV01': 'silk-shirt', 'LDV-TR-OL02': 'olive-trousers',
   'NRV-TP-BK01': 'corset-top', 'NRV-SH-WH02': 'broderie-shirt',
-  'AUR-CT-SD06': 'sand-trench', 'AUR-KN-TP07': 'taupe-mohair', 'VLC-TX-IV04': 'ivory-blazer', 'VLC-LJ-BK05': 'leather-shorts',
+  'AUR-CT-SD06': 'sand-trench', 'AUR-KN-IV07': 'ivory-cashmere', 'VLC-TX-IV04': 'ivory-blazer', 'VLC-LJ-BK05': 'leather-shorts',
   'NRV-TR-BK03': 'black-flares', 'LDV-TP-BL03': 'blush-blouse',
 };
 const VIDEO_TEXT = ['The look, in the studio', 'Up close: fabric and finish', 'The silhouette, collar to hem'];
@@ -62,7 +62,6 @@ const CATEGORIES = ['outerwear', 'knitwear', 'tailoring', 'leather', 'dresses', 
 const OEKO = { title: 'OEKO-TEX Standard 100', issuer: 'OEKO-TEX', content: 'Every thread, lining and trim tested for harmful substances.', validUntil: '2027-01-31' };
 const LWG = { title: 'Leather Working Group — Gold', issuer: 'Leather Working Group', content: 'The tannery meets the highest LWG rating for water, energy and chemical management.', validUntil: '2027-09-30' };
 const RWS = { title: 'Responsible Wool Standard (RWS)', issuer: 'Textile Exchange', content: 'The wool comes from farms that care for their animals and their land.', validUntil: '2027-06-30' };
-const RMS = { title: 'Responsible Mohair Standard (RMS)', issuer: 'Textile Exchange', content: 'The mohair comes from certified farms with high animal-welfare standards.', validUntil: '2027-04-30' };
 const GOTS = { title: 'Global Organic Textile Standard (GOTS)', issuer: 'Global Standard gGmbH', content: 'The cotton is certified organic from field to finished fabric.', validUntil: '2027-05-31' };
 
 const P = [
@@ -73,13 +72,15 @@ const P = [
     materials: [['Organic cotton gabardine', 86, 'Biella, Italy', 'Lanificio Biellese'], ['Cupro lining', 11, 'Como, Italy', 'Seteria Lariana'], ['Horn buttons', 3, 'Lombardy, Italy', 'Bottonificio Lombardo']], from: 'Paris, France', km: 570, co2p: '14 kg CO₂e',
     certs: [GOTS, OEKO], icons: ['wash_no', 'bleach_no', 'tumble_dry_no', 'iron_med', 'dry_clean_P'], care: { description: 'Dry clean only. Brush after wear and hang on a broad hanger.', tips: ['Dry clean only', 'Brush after wear', 'Hang on a broad, shaped hanger', 'Re-proof once a season in our atelier'] },
     impact: ['4.6 kg CO₂e (organic cotton)', '2,900 litres', '12 kWh (renewable power)'] },
-  { company: AURELE, sku: 'AUR-KN-TP07', cat: 'knitwear', name: 'Taupe Mohair Crew-Neck Sweater', model: 'Kid mohair and silk · relaxed crew neck', type: "Women's sweater", color: 'Taupe', colorHex: '#a8968a', price: 980, date: '2026-10-04',
-    detail: 'Brushed kid mohair and silk\nRelaxed fit, dropped shoulders\nRibbed crew neck, cuffs and hem\nHand-linked seams',
-    about: 'A soft, airy crew-neck in brushed kid mohair and silk, knitted in Prato and hand-linked at every seam. Light enough to layer, warm enough to wear alone.',
-    facts: { material: '72% kid mohair, 28% silk', fit: 'Relaxed, slightly cropped', wash: 'Hand wash cold or dry clean', durability: 'Re-linking and darning in our atelier' },
-    materials: [['Kid mohair', 72, 'Prato, Italy', 'Filatura di Prato'], ['Silk', 28, 'Como, Italy', 'Seteria Lariana']], from: 'Prato, Italy', km: 810, co2p: '8 kg CO₂e',
-    certs: [RMS, OEKO], icons: ['wash_hand', 'bleach_no', 'tumble_dry_no', 'dry_flat', 'iron_no'], care: { description: 'Hand wash cold with wool detergent, or dry clean. Dry flat.', tips: ['Hand wash cold with wool detergent', 'Dry flat on a towel', 'Brush gently to lift the pile', 'Fold, never hang'] },
-    impact: ['3.8 kg CO₂e', '1,100 litres', '7 kWh (renewable power)'] },
+  // (Was a taupe mohair sweater from the Oatmeal sweater's own shoot: the two
+  // looked like one product; replaced 2026-12-08, see replace-knit-duplicate.js.)
+  { company: AURELE, sku: 'AUR-KN-IV07', cat: 'knitwear', name: 'Ivory Cashmere Crew-Neck Sweater', model: 'Pure cashmere · relaxed crew neck', type: "Men's sweater", color: 'Ivory', colorHex: '#efe9df', price: 1150, date: '2026-10-04',
+    detail: 'Pure two-ply cashmere\nRelaxed fit, set-in sleeves\nRibbed crew neck, cuffs and hem\nHand-linked seams',
+    about: 'A relaxed crew-neck in soft ivory two-ply cashmere, spun and knitted in Prato and hand-linked at every seam. Its Digital Product Passport records the mill, every repair and every owner.',
+    facts: { material: '100% cashmere', fit: 'Relaxed — take your usual size', wash: 'Hand wash cold or dry clean', durability: 'Re-linking and darning in our atelier' },
+    materials: [['Cashmere', 100, 'Prato, Italy', 'Filatura di Prato']], from: 'Prato, Italy', km: 810, co2p: '9 kg CO₂e',
+    certs: [OEKO], icons: ['wash_hand', 'bleach_no', 'tumble_dry_no', 'dry_flat', 'iron_low'], care: { description: 'Hand wash cold with wool detergent, or dry clean. Dry flat.', tips: ['Hand wash cold with wool detergent', 'Dry flat on a towel', 'Fold, never hang', 'Rest a day between wears'] },
+    impact: ['4.2 kg CO₂e', '1,300 litres', '8 kWh (renewable power)'] },
   { company: VELLACORTE, sku: 'VLC-TX-IV04', cat: 'tailoring', name: 'Ivory Wool Longline Blazer', model: 'Virgin wool crepe · longline, single button', type: "Women's blazer", color: 'Ivory', colorHex: '#e9e1d3', price: 2650, date: '2026-09-27',
     detail: 'Virgin wool crepe\nLongline, single-button, peak lapels\nHalf-canvassed, hand-set sleeves\nSilk-blend lining',
     about: 'A longline blazer in ivory wool crepe, half-canvassed and finished by hand in our Milan atelier. It falls past the hip and is cut to wear open or closed.',
