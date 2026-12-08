@@ -45,7 +45,8 @@ const cartCountFor = async (userObjId: any) => {
     const CartItem = require('../models/cartItemModel');
     const Product = require('../models/productModel');
     const ids = await CartItem.distinct('product_id', { user_id: userObjId });
-    return ids.length ? Product.countDocuments({ _id: { $in: ids } }) : 0;
+    // Hidden products are not on the Cart page, so not in its number either.
+    return ids.length ? Product.countDocuments({ _id: { $in: ids }, is_deleted: { $ne: true } }) : 0;
 };
 /** Send an app user's cart count to their open sockets (if any). */
 const pushCartCount = async (userId: any) => {
