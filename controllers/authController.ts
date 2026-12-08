@@ -12,6 +12,7 @@ const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { buildEmployeeResponse } = require('./employeeAuthController');
 const { createNotification } = require('./notificationController');
 const StaffSignup = require('../models/staffSignupModel');
+const ConsumerSignup = require('../models/consumerSignupModel');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { hashPassword, verifyPassword, passwordProblem } = require('../utils/password');
@@ -227,6 +228,11 @@ const findOtpOwner = async (email: string) => {
     if (company) {
         return { owner: company, actorKind: 'Company' };
     }
+    // A shopper sign-up whose code is not entered yet (no User until then).
+    const pending = await ConsumerSignup.findOne({ email, otpExpiresAt: { $gt: new Date() } }).select(otpFields);
+    if (pending && pending.otpCode) {
+        return { owner: pending, actorKind: 'ConsumerSignup' };
+    }
     return { owner: null, actorKind: null };
 };
 
@@ -381,19 +387,12 @@ exports.signupOtpRequest = async (req: any, res: any, next: any) => {
             return res.status(409).json({ status: 'fail', code: 'emailExists', message: 'This email is already registered. Please sign in instead.' });
         }
 
-        // profileCompleted stays false so the client routes to profile
-        // completion after a successful verify, exactly like today.
-        const owner = await User.create({
-            name: '', // no name from the email (client 2026-12-08)
-            email,
-            role: 'User',
-            userType: 'client',
-            isApproved: false,
-            profileCompleted: false,
-            emailVerified: false
-        });
-
-        return await issueOtp(owner, email, res);
+        // No User yet (client 2026-12-08: only a verified email is stored as
+        // a user): the code goes to a pending sign-up; POST /auth/otp/verify
+        // creates the User once the code is right.
+        let pending = await ConsumerSignup.findOne({ email }).select('+otpCode +otpExpiresAt +otpAttempts +otpResendAt');
+        if (!pending) pending = await ConsumerSignup.create({ email });
+        return await issueOtp(pending, email, res);
     } catch (error) {
         next(error);
     }
@@ -464,7 +463,16 @@ exports.otpVerify = async (req: any, res: any, next: any) => {
             return res.status(200).json({ status: 'success', registration: true, registrationToken, email, actorKind: 'StaffSignup' });
         }
 
-        await owner.save();
+        // A shopper sign-up: the code is right, so the User is created now
+        // (no name from the email; the app fills in the profile next).
+        if (actorKind === 'ConsumerSignup') {
+            await ConsumerSignup.deleteOne({ _id: owner._id });
+            if (!(await User.exists({ email }))) {
+                await User.create({ name: '', email, role: 'User', userType: 'client', isApproved: false, profileCompleted: false, emailVerified: true });
+            }
+        } else {
+            await owner.save();
+        }
 
         const result = await findOrLinkOrCreateByEmail({ email, provider: 'otp' });
         return sendAuthResponse(res, result, req);
