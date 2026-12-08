@@ -10,6 +10,9 @@ const ProductReaction = require('../models/productReactionModel');
 const normalizeWebsite = (url: string) => {
     const raw = String(url || '').trim();
     if (!raw) return '';
+    // A brand with no website is followed by its name ("brand:<name>",
+    // client 2026-12-08).
+    if (/^brand:/i.test(raw)) return raw.toLowerCase();
     const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     return withProtocol.toLowerCase();
 };
@@ -116,12 +119,25 @@ exports.listFollowedBrands = async (req: any, res: any, next: any) => {
         // since 2026-12-08) are left out.
         const Brand = require('../models/brandModel');
         const hiddenNames = new Set((await Brand.find({ hidden: true }).select('name').lean()).map((b: any) => String(b.name || '').toLowerCase()));
-        const docs = all.filter((d: any) => !hiddenNames.has(String(d.brandName || '').toLowerCase()));
+        // Brands with nothing on show (all their products hidden, e.g. the
+        // old demo brands) are left out too (client 2026-12-08).
+        const Product = require('../models/productModel');
+        const [liveNames, liveSites] = await Promise.all([
+            Product.distinct('brandInfo.name', { is_deleted: { $ne: true } }),
+            Product.distinct('brandInfo.websiteUrl', { is_deleted: { $ne: true } }),
+        ]);
+        const hostKey = (u: any) => String(u || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+        const nameSet = new Set(liveNames.map((n: any) => String(n || '').trim().toLowerCase()).filter(Boolean));
+        const siteSet = new Set(liveSites.map(hostKey).filter(Boolean));
+        const docs = all.filter((d: any) => {
+            const name = String(d.brandName || '').trim().toLowerCase();
+            if (hiddenNames.has(name)) return false;
+            return nameSet.has(name) || siteSet.has(hostKey(d.brandWebsiteUrl));
+        });
 
         // Backfill the brand logo / cover from a live product for any follow row
         // that was saved without one (older records, or a follow from a screen
         // that didn't have the brand assets to hand).
-        const Product = require('../models/productModel');
         await Promise.all(docs.map(async (d: any) => {
             if (d.brandLogoUrl && d.brandCoverUrl) return;
             const host = String(d.brandWebsiteUrl || '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
