@@ -298,7 +298,12 @@ const productSchema = new mongoose.Schema({
     // The `disposal` links above stay as each service's web link, so older
     // products and apps keep working. Always read through
     // utils/circularity.normalizeCircularity.
-    circularity: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // A new product offers all four, taking requests through the app
+    // (client 2026-12-08: every product has the four Second life services).
+    circularity: {
+        type: mongoose.Schema.Types.Mixed,
+        default: () => ({ repair: { enabled: true, acceptRequests: true }, resell: { enabled: true, acceptRequests: true }, rent: { enabled: true, acceptRequests: true }, recycle: { enabled: true, acceptRequests: true } }),
+    },
     // Videos per product-form step, shown on the matching app Lifecycle tab:
     // { materials, care, dispose, traceability, warranty } — each a list of
     // { url, description }, where url is a YouTube link or an uploaded

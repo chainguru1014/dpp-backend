@@ -166,8 +166,11 @@ const INTERPRET: Record<string, string> = {
     history:
         'You turn a shopper\'s request about their own scan history (any language) into a filter. ' +
         'Always write query in English, translating it when the request is in another language. ' +
-        'Reply with JSON {"query":"","period":"all"}. query: short English keywords for the product, brand or category ' +
-        '(empty when they only ask about a time). period: "today", "week" (the last 7 days), "month" (the last 30 days) or "all".',
+        'Reply with JSON {"query":"","from":"","to":""}. query: short English keywords for the product, brand or category ' +
+        '(empty when they only ask about a time). from / to: the first and last day (YYYY-MM-DD, both included) of the time ' +
+        'the request means, worked out from Today: e.g. "today", "yesterday", "this week" (Monday to today), "last week" ' +
+        '(the previous Monday to Sunday), "this month", "last month" (the whole previous calendar month), "in March", ' +
+        '"the last 3 days", "since October". Empty strings when no time is given.',
 };
 
 exports.interpret = async (req: any, res: any) => {
@@ -180,7 +183,8 @@ exports.interpret = async (req: any, res: any) => {
         const choices = req.body?.choices && typeof req.body.choices === 'object' ? req.body.choices : {};
         const out = await callOpenAI([
             { role: 'system', content: INTERPRET[kind] },
-            { role: 'user', content: `Choices: ${JSON.stringify(choices).slice(0, 4000)}\nToday: ${new Date().toISOString().slice(0, 10)}\nRequest: ${text}` },
+            // The shopper's own date when the app sends it (their time zone).
+            { role: 'user', content: `Choices: ${JSON.stringify(choices).slice(0, 4000)}\nToday: ${/^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.today || '')) ? req.body.today : new Date().toISOString().slice(0, 10)}\nRequest: ${text}` },
         ], { json: true, temperature: 0, max_tokens: 200 });
         let data: any = {};
         try { data = JSON.parse(out); } catch (e) { data = {}; }
