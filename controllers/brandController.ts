@@ -89,7 +89,10 @@ exports.list = async (req: any, res: any, next: any) => {
 
         // The super admin may ask for one company's brand (?companyId=).
         const only = !scope.companyId && mongoose.Types.ObjectId.isValid(String(req.query?.companyId || '')) ? String(req.query.companyId) : '';
-        const filter = scope.companyId ? { company_id: scope.companyId } : only ? { company_id: only } : {};
+        const filter: any = scope.companyId ? { company_id: scope.companyId } : only ? { company_id: only } : {};
+        // Hidden brands (e.g. the non-apparel demo brands since 2026-12-08)
+        // stay in the database but are not listed.
+        filter.hidden = { $ne: true };
         const brands = await Brand.find(filter).sort({ createdAt: 1, _id: 1 }).lean();
         const companies = await Company.find({ _id: { $in: brands.map((b: any) => b.company_id) } }).select('name').lean();
         const names = new Map<string, string>(companies.map((c: any) => [String(c._id), c.name || '']));

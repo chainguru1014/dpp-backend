@@ -1019,6 +1019,9 @@ exports.getScannedProducts = async (req: any, res: any, next: any) => {
                 }
             },
             { $unwind: '$product' },
+            // Hidden products (is_deleted, e.g. the non-apparel demo
+            // products since 2026-12-08) are not in the shopper's history.
+            { $match: { 'product.is_deleted': { $ne: true } } },
             { $sort: { 'latest.scanned_at': -1 } }
         );
 

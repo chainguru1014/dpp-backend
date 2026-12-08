@@ -22,7 +22,10 @@ const brandSchema = new mongoose.Schema({
     coverUrl: { type: String, default: '' },
     // The brand's product page design — always read through
     // utils/dppTheme.normalizeDppTheme. Unset means the Yometel defaults.
-    dppTheme: { type: mongoose.Schema.Types.Mixed, default: undefined }
+    dppTheme: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // Kept in the database but not listed anywhere (admin Brands, shoppers'
+    // Following): e.g. the non-apparel demo brands since 2026-12-08.
+    hidden: { type: Boolean, default: false }
 }, { timestamps: true });
 
 brandSchema.index({ company_id: 1, nameKey: 1 }, { unique: true });

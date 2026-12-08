@@ -109,9 +109,14 @@ exports.listFollowedBrands = async (req: any, res: any, next: any) => {
         if (!userId) {
             return res.status(400).json({ status: 'fail', message: 'user_id is required' });
         }
-        const docs = await runWithDbRetry(() =>
+        const all = await runWithDbRetry(() =>
             FollowedBrand.find({ user_id: userId }).sort({ updatedAt: -1 }).lean()
         );
+        // Hidden brands (Brand.hidden, e.g. the non-apparel demo brands
+        // since 2026-12-08) are left out.
+        const Brand = require('../models/brandModel');
+        const hiddenNames = new Set((await Brand.find({ hidden: true }).select('name').lean()).map((b: any) => String(b.name || '').toLowerCase()));
+        const docs = all.filter((d: any) => !hiddenNames.has(String(d.brandName || '').toLowerCase()));
 
         // Backfill the brand logo / cover from a live product for any follow row
         // that was saved without one (older records, or a follow from a screen
@@ -320,10 +325,11 @@ exports.listAlbumItems = async (req: any, res: any, next: any) => {
         const Product = require('../models/productModel');
         const ids = Array.from(new Set(docs.map((d: any) => String(d.product_id))));
         const products = ids.length
-            ? await Product.find({ _id: { $in: ids } }, { name: 1, model: 1, images: 1, brandInfo: 1, price: 1, currency: 1, purchaseUrl: 1 }).lean()
+            ? await Product.find({ _id: { $in: ids }, is_deleted: { $ne: true } }, { name: 1, model: 1, images: 1, brandInfo: 1, price: 1, currency: 1, purchaseUrl: 1 }).lean()
             : [];
         const byId = new Map(products.map((p: any) => [String(p._id), p]));
-        const data = docs.map((d: any) => ({ ...d, product: byId.get(String(d.product_id)) || null }));
+        // Hidden products (is_deleted) are left out (2026-12-08).
+        const data = docs.map((d: any) => ({ ...d, product: byId.get(String(d.product_id)) || null })).filter((d: any) => d.product);
         return res.status(200).json({ status: 'success', data });
     } catch (error) {
         if (isPoolDestroyedError(error)) {
@@ -649,7 +655,7 @@ exports.listCartItems = async (req: any, res: any, next: any) => {
         const ids = Array.from(new Set(docs.map((d: any) => String(d.product_id))));
         const products = ids.length
             ? await Product.find(
-                { _id: { $in: ids } },
+                { _id: { $in: ids }, is_deleted: { $ne: true } },
                 { name: 1, model: 1, images: 1, videos: 1, brandInfo: 1, token_id: 1, price: 1, currency: 1, purchaseUrl: 1 }
             ).lean()
             : [];
