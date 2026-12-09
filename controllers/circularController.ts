@@ -6,7 +6,7 @@ const CircularRequest = require('../models/circularRequestModel');
 const AppError = require('../utils/appError');
 const { resolveCompanyScope } = require('../utils/companyScope');
 const { SERVICE_KINDS, normalizeCircularity } = require('../utils/circularity');
-const { createNotification } = require('./notificationController');
+const { createNotification, pushServiceRequest } = require('./notificationController');
 
 const KIND_LABEL: any = { repair: 'Repair', resell: 'Resale', rent: 'Rental', recycle: 'Recycling' };
 const STATUS_LABEL: any = {
@@ -99,6 +99,7 @@ exports.create = async (req: any, res: any, next: any) => {
             data: { serviceRequestId: doc._id, ref: doc.ref, kind, productId: product._id }
         });
 
+        pushServiceRequest(doc);
         res.status(201).json({ status: 'success', data: doc });
     } catch (error) {
         next(error);
@@ -137,6 +138,7 @@ exports.cancelMine = async (req: any, res: any, next: any) => {
             message: `${doc.contact?.name || 'The shopper'} cancelled the ${KIND_LABEL[doc.kind].toLowerCase()} request for ${doc.productName || 'a product'}.`,
             data: { serviceRequestId: doc._id, ref: doc.ref, kind: doc.kind }
         });
+        pushServiceRequest(doc);
         res.status(200).json({ status: 'success', data: doc });
     } catch (error) {
         next(error);
@@ -211,6 +213,7 @@ exports.update = async (req: any, res: any, next: any) => {
             message: `Your ${KIND_LABEL[doc.kind].toLowerCase()} request for ${doc.productName || 'your product'} (${doc.ref}) is ${STATUS_LABEL[doc.status]}.${doc.reply ? ` Message from the brand: ${doc.reply}` : ''}`,
             data: { serviceRequestId: doc._id, ref: doc.ref, kind: doc.kind, productId: doc.product_id, status: doc.status }
         });
+        pushServiceRequest(doc);
 
         res.status(200).json({ status: 'success', data: doc });
     } catch (error) {

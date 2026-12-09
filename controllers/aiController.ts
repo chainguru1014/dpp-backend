@@ -171,6 +171,17 @@ const INTERPRET: Record<string, string> = {
         'the request means, worked out from Today: e.g. "today", "yesterday", "this week" (Monday to today), "last week" ' +
         '(the previous Monday to Sunday), "this month", "last month" (the whole previous calendar month), "in March", ' +
         '"the last 3 days", "since October". Empty strings when no time is given.',
+    // The admin site's search boxes (client 2026-12-09): what the user wants
+    // done — stay and search here, or open another page and search there.
+    admin:
+        'You read what a brand administrator typed or said (any language, possibly with filler words) into a search box ' +
+        'of an admin website, and decide what to do. The choices give "page" (where they are), "pages" (page keys with ' +
+        'their names and what they are for) and "hint" (what this box searches). ' +
+        'Reply with JSON {"page":"","query":"","understood":true}. page: the key of the page to open when the request is ' +
+        'clearly about another page (e.g. "show the scans from Germany" -> the scans page), else the current page. ' +
+        'query: 1-4 short English keywords to search for there (a product, company, person, country or code), translated ' +
+        'to English, without words like "show me", "find" or "please"; an empty string when they only want the page. ' +
+        'understood: false when the words are too short, unclear or not a request (then page is the current page and query "").',
 };
 
 exports.interpret = async (req: any, res: any) => {
@@ -186,6 +197,7 @@ exports.interpret = async (req: any, res: any) => {
             // The shopper's own date when the app sends it (their time zone).
             { role: 'user', content: `Choices: ${JSON.stringify(choices).slice(0, 4000)}\nToday: ${/^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.today || '')) ? req.body.today : new Date().toISOString().slice(0, 10)}\nRequest: ${text}` },
         ], { json: true, temperature: 0, max_tokens: 200 });
+        // (kind 'admin' sends its page list in choices.)
         let data: any = {};
         try { data = JSON.parse(out); } catch (e) { data = {}; }
         res.json({ status: 'success', data });

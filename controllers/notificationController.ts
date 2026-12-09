@@ -96,12 +96,34 @@ const attachNotificationSockets = (server: any) => {
                 return;
             }
             socket.join(roomOf(kind, recipientObjId));
+            // The super admin also hears every company's service requests.
+            if (kind === 'Company') {
+                try {
+                    const Company = require('../models/companyModel');
+                    const c = await Company.findById(recipientObjId).select('role name').lean();
+                    if (c && (c.role === 'super' || c.role === 'admin' || c.name === 'admin')) socket.join('sr:all');
+                } catch (e) { /* only the live list */ }
+            }
             socket.emit('notifications:count', { count: await countFor(kind, recipientObjId) });
             if (kind === 'User') socket.emit('cart:count', { count: await cartCountFor(recipientObjId) });
         } catch (e) {
             console.error('notification socket:', e);
         }
     });
+};
+
+/** A service request was sent, answered or cancelled (client 2026-12-09:
+ *  live, as notifications): the brand's and the consumer's open screens
+ *  reload it at once. */
+const pushServiceRequest = (doc: any) => {
+    try {
+        const server = io();
+        if (!server || !doc) return;
+        const payload = { id: String(doc._id), ref: doc.ref, status: doc.status, kind: doc.kind, productId: String(doc.product_id || '') };
+        if (doc.company_id) server.to(roomOf('Company', doc.company_id)).emit('service-request', payload);
+        if (doc.user_id) server.to(roomOf('User', doc.user_id)).emit('service-request', payload);
+        server.to('sr:all').emit('service-request', payload);
+    } catch (e) { /* sockets are optional */ }
 };
 
 /**
@@ -335,3 +357,4 @@ exports.removeSystem = async (req: any, res: any, next: any) => {
 exports.createNotification = createNotification;
 exports.attachNotificationSockets = attachNotificationSockets;
 exports.pushCartCount = pushCartCount;
+exports.pushServiceRequest = pushServiceRequest;
