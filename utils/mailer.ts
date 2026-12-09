@@ -14,7 +14,10 @@ const mailTransporter = () => nodemailer.createTransport({
 
 const mailFrom = () => {
     const addr = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@yometel.jp';
-    return `"Yometel DPP" <${addr}>`;
+    // The company name alone, as business email reads (client 2026-12-09);
+    // SMTP_FROM_NAME in .env changes it without a code change.
+    const name = (process.env.SMTP_FROM_NAME || 'Yometel').replace(/"/g, '');
+    return `"${name}" <${addr}>`;
 };
 
 const infoRow = (label: string, value: any) =>

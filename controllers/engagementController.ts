@@ -535,7 +535,7 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
         });
 
         const mail: any = {
-            // The same sender name as every other email ("Yometel DPP").
+            // The same sender name as every other email (the company name).
             from: mailFrom(),
             to: toEmail,
             subject,
