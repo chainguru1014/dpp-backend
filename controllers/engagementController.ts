@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const path = require('path');
 const fs = require('fs');
+const { mailFrom } = require('../utils/mailer');
 const mongoose = require('mongoose');
 const FollowedBrand = require('../models/followedBrandModel');
 const AlbumItem = require('../models/albumItemModel');
@@ -534,7 +535,8 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
         });
 
         const mail: any = {
-            from: process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@yometel.jp',
+            // The same sender name as every other email ("Yometel DPP").
+            from: mailFrom(),
             to: toEmail,
             subject,
             text: content
