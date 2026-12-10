@@ -47,7 +47,11 @@ const videoUpload = multer({
     },
     fileFilter: (req: any, file: any, cb: any) => {
         const allowedMimes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-m4v'];
-        if (allowedMimes.includes(file.mimetype)) {
+        // Some browsers send no type (or a generic one) for .mov / .m4v files:
+        // the name's extension counts too (client 2026-12-10).
+        const ext = /\.(mp4|m4v|webm|mov|ogv)$/i.test(String(file.originalname || ''));
+        const generic = !file.mimetype || file.mimetype === 'application/octet-stream' || String(file.mimetype).startsWith('video/');
+        if (allowedMimes.includes(file.mimetype) || (ext && generic)) {
             cb(null, true);
         } else {
             cb(new Error('Invalid file type. Only MP4, WebM or MOV videos are allowed.'), false);

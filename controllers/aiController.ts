@@ -171,6 +171,19 @@ const INTERPRET: Record<string, string> = {
         'the request means, worked out from Today: e.g. "today", "yesterday", "this week" (Monday to today), "last week" ' +
         '(the previous Monday to Sunday), "this month", "last month" (the whole previous calendar month), "in March", ' +
         '"the last 3 days", "since October". Empty strings when no time is given.',
+    // An admin list's filters from one typed or spoken request (client
+    // 2026-12-10: one voice box instead of date pickers and drop-downs).
+    // choices.fields: [{ key, label, type: 'daterange' | 'choice' | 'text', options?: [{ key, label }], hint? }]
+    filters:
+        'You turn what a brand administrator typed or said (any language, possibly with filler words) into the filters of ' +
+        'a list. The choices give "fields"; each has a key, a label, a type and sometimes options or a hint. ' +
+        'Reply with JSON holding one entry per field key, plus "understood". For a "choice" field: the key of the one option ' +
+        'the request means, or "" when it does not say. For a "text" field: 1-4 short English keywords from the request for ' +
+        'what that field searches (translated to English, without words like "show me" or "please"), or "". For a ' +
+        '"daterange" field: reply "from" and "to" (YYYY-MM-DD, both included) worked out from Today, e.g. "today", ' +
+        '"yesterday", "this week" (Monday to today), "last week" (the previous Monday to Sunday), "this month", "last month", ' +
+        '"in March", "the last 3 days", "since October"; empty strings when no time is given. Never invent a filter the ' +
+        'request does not ask for. understood: false when the words are not a request about the list.',
     // The admin site's search boxes (client 2026-12-09): what the user wants
     // done — stay and search here, or open another page and search there.
     admin:
