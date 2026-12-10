@@ -10,7 +10,7 @@ const CaptureRecord = require('../models/captureRecordModel');
 const OwnershipTransfer = require('../models/ownershipTransferModel');
 const ProductHolding = require('../models/productHoldingModel');
 const AppError = require('../utils/appError');
-const { extractProductFromQrUrl } = require('../utils/publicUrl');
+const { extractProductFromQrUrl, buildDigitalLinkUrl } = require('../utils/publicUrl');
 const { parseGs1 } = require('../utils/gs1');
 const { resolveCompanyScope } = require('../utils/companyScope');
 const { buildProductLifecycle } = require('../utils/productLifecycle');
@@ -148,7 +148,14 @@ const itemResult = async (product: any, qrcodeId: number, matchedBy: string) => 
             pmcCode: pmc?.pmc_code || '',
             blocked: !!code?.blocked,
             blockedNote: code?.blockedNote || '',
-            identifiers: identifiers.map((i: any) => ({ type: i.source_type, value: i.raw_value })),
+            // The QR code as it is printed: the GS1 Digital Link when the
+            // product has a GTIN (client 2026-12-10), one line for it.
+            identifiers: (() => {
+                const list = identifiers.map((i: any) => ({ type: i.source_type, value: i.raw_value }));
+                if (!product.gtin || product.gs1DigitalLink === false) return list;
+                const dl = buildDigitalLinkUrl(product.gtin, qrcodeId);
+                return [{ type: 'qr', value: dl }, ...list.filter((i: any) => i.type !== 'qr' && i.type !== 'gs1dl')];
+            })(),
             serials: serials.map((s: any) => ({ type: s.type, value: s.serial }))
         },
         // What the brand entered for the product: where its materials come

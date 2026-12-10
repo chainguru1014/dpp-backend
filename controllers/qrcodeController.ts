@@ -520,6 +520,14 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
                 ? (ownerScope.ids.some((id: any) => String(id) === String(match.product_id)) ? match.product_id : { $in: [] })
                 : { $in: ownerScope.ids };
         }
+        // Only scans of products that still exist (client 2026-12-10), as on
+        // the dashboard.
+        {
+            const liveSet = new Set((await Product.find({ is_deleted: { $ne: true } }).distinct('_id')).map(String));
+            if (match.product_id && Array.isArray(match.product_id.$in)) match.product_id = { $in: match.product_id.$in.filter((id: any) => liveSet.has(String(id))) };
+            else if (match.product_id) { if (!liveSet.has(String(match.product_id))) match.product_id = { $in: [] }; }
+            else match.product_id = { $in: [...liveSet].map((id) => new mongoose.Types.ObjectId(id)) };
+        }
 
         const pipeline: any[] = [
             { $match: match },
