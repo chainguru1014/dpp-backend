@@ -383,6 +383,18 @@ exports.signupOtpRequest = async (req: any, res: any, next: any) => {
         if (existingOwner && existingKind === 'User' && existingOwner.emailVerified === false && !existingOwner.profileCompleted) {
             return await issueOtp(existingOwner, email, res);
         }
+        // A pending sign-up for this email whose code is still valid (the
+        // shopper went back with "Change email" and sent the same address
+        // again): carry on with it, never "already registered" (client
+        // 2026-12-10: only a verified sign-up is an account). Within the
+        // minute before a new code may be sent, the code already sent stays
+        // good, so the code step simply opens again.
+        if (existingOwner && existingKind === 'ConsumerSignup') {
+            if (existingOwner.otpResendAt && existingOwner.otpResendAt.getTime() > Date.now()) {
+                return res.status(200).json({ message: 'Code sent' });
+            }
+            return await issueOtp(existingOwner, email, res);
+        }
         if (existingOwner) {
             return res.status(409).json({ status: 'fail', code: 'emailExists', message: 'This email is already registered. Please sign in instead.' });
         }
