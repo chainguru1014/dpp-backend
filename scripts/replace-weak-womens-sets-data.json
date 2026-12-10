@@ -1,0 +1,374 @@
+[
+ {
+  "_id": "6b186ca91c60f4f6f7cd6b87",
+  "oldName": "Black Nappa Leather Shorts",
+  "name": "Black Nappa Leather Corset",
+  "model": "Nappa lambskin · boned, strapless",
+  "detail": "Supple nappa lambskin\nBoned, strapless bodice\nHidden back zip and hooks\nSilk lining",
+  "aboutProduct": "A strapless corset in supple black nappa lambskin, boned for shape and lined in silk. Cut and stitched in Milan from chrome-free leather tanned in Santa Croce sull’Arno.",
+  "productType": "Women's corset top",
+  "color": "Black",
+  "colorHex": "#141414",
+  "price": 1290,
+  "skuStyleNumber": "VLC-LJ-BK05",
+  "facts": {
+   "material": "90% lambskin; silk lining",
+   "fit": "Close fit — boned, strapless"
+  },
+  "materials": [
+   [
+    "Nappa lambskin, chrome-free tanned",
+    90,
+    "Santa Croce sull’Arno, Italy",
+    "Conceria Arno (tannery)"
+   ],
+   [
+    "Silk lining",
+    8,
+    "Como, Italy",
+    "Seteria Lariana"
+   ],
+   [
+    "Boning and hooks",
+    2,
+    "Lombardy, Italy",
+    "Minuterie Lombarde"
+   ]
+  ],
+  "care": null,
+  "certs": null,
+  "images": [
+   "bg-leather-corset-1.jpg",
+   "bg-leather-corset-2.jpg",
+   "bg-leather-corset-3.jpg",
+   "bg-leather-corset-4.jpg",
+   "bg-leather-corset-5.jpg",
+   "bg-leather-corset-6.jpg",
+   "bg-leather-corset-7.jpg",
+   "bg-leather-corset-8.jpg",
+   "bg-leather-corset-9.jpg"
+  ],
+  "videos": [
+   {
+    "url": "vid-leather-corset-1.mp4",
+    "poster": "vid-leather-corset-1.jpg",
+    "description": "The look, in the studio"
+   },
+   {
+    "url": "vid-leather-corset-2.mp4",
+    "poster": "vid-leather-corset-2.jpg",
+    "description": "Up close: fabric and finish"
+   },
+   {
+    "url": "vid-leather-corset-3.mp4",
+    "poster": "vid-leather-corset-3.jpg",
+    "description": "The silhouette, top to bottom"
+   }
+  ],
+  "docs": {
+   "care-guide": "doc-vlc-lj-bk05-care-guide-b.pdf",
+   "safety": "doc-vlc-lj-bk05-safety-b.pdf",
+   "composition": "doc-vlc-lj-bk05-composition-b.pdf"
+  }
+ },
+ {
+  "_id": "6b184c7c88f4d8ebc0ac0da7",
+  "oldName": "Black Leather Corset Top",
+  "name": "Ivory Crepe Wrap Blouse",
+  "model": "Silk crepe de chine · black satin lapel",
+  "detail": "Silk crepe de chine\nWrap front with a tie at the waist\nBlack silk satin shawl lapel\nFrench seams throughout",
+  "aboutProduct": "A wrap blouse in ivory silk crepe de chine with a black silk satin shawl lapel and a tie at the waist. Cut and sewn in Florence; the silk is woven in Como.",
+  "productType": "Women's blouse",
+  "color": "Ivory",
+  "colorHex": "#f1ece2",
+  "price": 590,
+  "skuStyleNumber": "NRV-TP-IV01",
+  "facts": {
+   "material": "92% silk crepe; 8% silk satin",
+   "fit": "Relaxed wrap — ties to fit",
+   "wash": "Dry clean",
+   "durability": "Mending and pressing in our atelier"
+  },
+  "materials": [
+   [
+    "Silk crepe de chine",
+    92,
+    "Como, Italy",
+    "Seteria Lariana"
+   ],
+   [
+    "Silk satin lapel",
+    8,
+    "Como, Italy",
+    "Seteria Lariana"
+   ]
+  ],
+  "care": {
+   "iconIds": [
+    "wash_no",
+    "bleach_no",
+    "tumble_dry_no",
+    "iron_low",
+    "dry_clean_P"
+   ],
+   "description": "Dry clean only. Steam lightly or iron on low from the inside.",
+   "tips": [
+    "Dry clean only",
+    "Steam lightly between wears",
+    "Iron on low from the inside, away from the lapel",
+    "Hang on a padded hanger"
+   ]
+  },
+  "certs": [
+   "OEKO"
+  ],
+  "images": [
+   "bg-wrap-blouse-1.jpg",
+   "bg-wrap-blouse-2.jpg",
+   "bg-wrap-blouse-3.jpg",
+   "bg-wrap-blouse-4.jpg",
+   "bg-wrap-blouse-5.jpg",
+   "bg-wrap-blouse-6.jpg",
+   "bg-wrap-blouse-7.jpg",
+   "bg-wrap-blouse-8.jpg",
+   "bg-wrap-blouse-9.jpg"
+  ],
+  "videos": [
+   {
+    "url": "vid-wrap-blouse-1.mp4",
+    "poster": "vid-wrap-blouse-1.jpg",
+    "description": "The look, in the studio"
+   },
+   {
+    "url": "vid-wrap-blouse-2.mp4",
+    "poster": "vid-wrap-blouse-2.jpg",
+    "description": "Up close: fabric and finish"
+   },
+   {
+    "url": "vid-wrap-blouse-3.mp4",
+    "poster": "vid-wrap-blouse-3.jpg",
+    "description": "The silhouette, top to bottom"
+   }
+  ],
+  "docs": {
+   "care-guide": "doc-nrv-tp-iv01-care-guide-b.pdf",
+   "safety": "doc-nrv-tp-iv01-safety-b.pdf",
+   "composition": "doc-nrv-tp-iv01-composition-b.pdf"
+  }
+ },
+ {
+  "_id": "6b184c7b88f4d8ebc0ac0993",
+  "oldName": "Ivory Silk Charmeuse Shirt",
+  "name": "White Poplin Oversized Shirt",
+  "model": "Organic cotton poplin · oversized fit",
+  "detail": "Crisp organic cotton poplin\nOversized fit, dropped shoulders\nLong cuffs with two buttons\nMother-of-pearl buttons",
+  "aboutProduct": "An oversized shirt in crisp white organic cotton poplin with long two-button cuffs, cut in our Copenhagen atelier. The poplin is woven in Lombardy from GOTS-certified cotton.",
+  "productType": "Women's shirt",
+  "color": "White",
+  "colorHex": "#f7f6f2",
+  "price": 390,
+  "skuStyleNumber": "LDV-SH-WH01",
+  "facts": {
+   "material": "100% organic cotton",
+   "fit": "Oversized — take your usual size",
+   "wash": "Machine wash at 30 °C",
+   "durability": "Re-buttoning and mending in our atelier"
+  },
+  "materials": [
+   [
+    "Organic cotton poplin",
+    97,
+    "Lombardy, Italy",
+    "Tessitura Lombarda"
+   ],
+   [
+    "Mother-of-pearl buttons",
+    3,
+    "Lombardy, Italy",
+    "Bottonificio Lombardo"
+   ]
+  ],
+  "care": {
+   "iconIds": [
+    "wash_30",
+    "bleach_no",
+    "tumble_dry_no",
+    "dry_line",
+    "iron_high"
+   ],
+   "description": "Machine wash at 30 °C; line dry and iron while still damp.",
+   "tips": [
+    "Wash at 30 °C with like colours",
+    "Line dry on a hanger",
+    "Iron while still damp",
+    "Button the cuffs before washing"
+   ]
+  },
+  "certs": [
+   "GOTS",
+   "OEKO"
+  ],
+  "images": [
+   "bg-poplin-shirt-1.jpg",
+   "bg-poplin-shirt-2.jpg",
+   "bg-poplin-shirt-3.jpg",
+   "bg-poplin-shirt-4.jpg",
+   "bg-poplin-shirt-5.jpg",
+   "bg-poplin-shirt-6.jpg",
+   "bg-poplin-shirt-7.jpg"
+  ],
+  "videos": [
+   {
+    "url": "vid-poplin-shirt-1.mp4",
+    "poster": "vid-poplin-shirt-1.jpg",
+    "description": "The look, in the studio"
+   },
+   {
+    "url": "vid-poplin-shirt-2.mp4",
+    "poster": "vid-poplin-shirt-2.jpg",
+    "description": "Up close: fabric and finish"
+   },
+   {
+    "url": "vid-poplin-shirt-3.mp4",
+    "poster": "vid-poplin-shirt-3.jpg",
+    "description": "The silhouette, top to bottom"
+   }
+  ],
+  "docs": {
+   "care-guide": "doc-ldv-sh-wh01-care-guide-b.pdf",
+   "safety": "doc-ldv-sh-wh01-safety-b.pdf",
+   "composition": "doc-ldv-sh-wh01-composition-b.pdf"
+  }
+ },
+ {
+  "_id": "6b184c7b88f4d8ebc0ac0b9c",
+  "oldName": "Olive Wide-Leg Trousers",
+  "name": "Cream Pleated Wool Trousers",
+  "model": "Wool twill · high waist, double pleats",
+  "detail": "Soft wool twill\nHigh waist with double front pleats\nTapered leg, belt loops\nOrganic cotton pocket bags",
+  "aboutProduct": "High-waisted trousers in cream wool twill with double front pleats and a softly tapered leg, cut in our Copenhagen atelier. The wool is spun and woven in Biella from RWS-certified fleece.",
+  "productType": "Women's trousers",
+  "color": "Cream",
+  "colorHex": "#ebe3d3",
+  "price": 480,
+  "skuStyleNumber": "LDV-TR-CR02",
+  "facts": {
+   "material": "96% wool; cotton pocket bags",
+   "fit": "High waist, tapered leg",
+   "wash": "Dry clean",
+   "durability": "Hems and waistbands renewed in our atelier"
+  },
+  "materials": [
+   [
+    "Wool twill",
+    96,
+    "Biella, Italy",
+    "Lanificio Biellese"
+   ],
+   [
+    "Organic cotton pocket bags",
+    4,
+    "Thessaly, Greece",
+    "Thessaly cotton growers"
+   ]
+  ],
+  "care": {
+   "iconIds": [
+    "wash_no",
+    "bleach_no",
+    "tumble_dry_no",
+    "iron_med",
+    "dry_clean_P"
+   ],
+   "description": "Dry clean. Steam the pleats between wears.",
+   "tips": [
+    "Dry clean only",
+    "Steam the pleats between wears",
+    "Hang by the hem to keep the crease",
+    "Brush gently after wearing"
+   ]
+  },
+  "certs": [
+   "RWS"
+  ],
+  "images": [
+   "bg-cream-trousers-1.jpg",
+   "bg-cream-trousers-2.jpg",
+   "bg-cream-trousers-3.jpg",
+   "bg-cream-trousers-4.jpg",
+   "bg-cream-trousers-5.jpg",
+   "bg-cream-trousers-6.jpg"
+  ],
+  "videos": [
+   {
+    "url": "vid-cream-trousers-1.mp4",
+    "poster": "vid-cream-trousers-1.jpg",
+    "description": "The look, in the studio"
+   },
+   {
+    "url": "vid-cream-trousers-2.mp4",
+    "poster": "vid-cream-trousers-2.jpg",
+    "description": "Up close: fabric and finish"
+   },
+   {
+    "url": "vid-cream-trousers-3.mp4",
+    "poster": "vid-cream-trousers-3.jpg",
+    "description": "The silhouette, top to bottom"
+   }
+  ],
+  "docs": {
+   "care-guide": "doc-ldv-tr-cr02-care-guide-b.pdf",
+   "safety": "doc-ldv-tr-cr02-safety-b.pdf",
+   "composition": "doc-ldv-tr-cr02-composition-b.pdf"
+  }
+ },
+ {
+  "_id": "6b186caa1c60f4f6f7cd6d81",
+  "oldName": "Black Wool Crepe Flared Trousers",
+  "name": "Black Wool Crepe Trousers",
+  "model": "Wool crepe · high waist, straight leg",
+  "detail": "Fluid wool crepe\nHigh waist, straight full-length leg\nPressed front crease\nSilk-blend waistband lining",
+  "aboutProduct": "Long, high-waisted trousers in fluid black wool crepe with a straight leg and a pressed crease. Made in Florence; the crepe is woven in Biella.",
+  "productType": "Women's trousers",
+  "color": "Black",
+  "colorHex": "#141414",
+  "price": 690,
+  "skuStyleNumber": "NRV-TR-BK03",
+  "facts": {
+   "fit": "High waist, straight leg"
+  },
+  "materials": null,
+  "care": null,
+  "certs": null,
+  "images": [
+   "bg-black-trousers-1.jpg",
+   "bg-black-trousers-2.jpg",
+   "bg-black-trousers-3.jpg",
+   "bg-black-trousers-4.jpg",
+   "bg-black-trousers-5.jpg",
+   "bg-black-trousers-6.jpg"
+  ],
+  "videos": [
+   {
+    "url": "vid-black-trousers-1.mp4",
+    "poster": "vid-black-trousers-1.jpg",
+    "description": "The look, in the studio"
+   },
+   {
+    "url": "vid-black-trousers-2.mp4",
+    "poster": "vid-black-trousers-2.jpg",
+    "description": "Up close: fabric and finish"
+   },
+   {
+    "url": "vid-black-trousers-3.mp4",
+    "poster": "vid-black-trousers-3.jpg",
+    "description": "The silhouette, top to bottom"
+   }
+  ],
+  "docs": {
+   "care-guide": "doc-nrv-tr-bk03-care-guide-b.pdf",
+   "safety": "doc-nrv-tr-bk03-safety-b.pdf",
+   "composition": "doc-nrv-tr-bk03-composition-b.pdf"
+  }
+ }
+]
