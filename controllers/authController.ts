@@ -1102,8 +1102,10 @@ exports.staffLogin = async (req: any, res: any, next: any) => {
 const PREVIEW_ACCOUNTS: Record<string, string> = {
     consumer: 'chrisgroenev@gmail.com',
     staff: 'test@yometel.com',
-    employee: 'test@yometel.com',
-    supervisor: 'admin@yometel.com',
+    // The admin site's Company Employee / Company Supervisor: Maison Aurèle's
+    // tester and Supervisor (client 2026-12-10).
+    employee: 'test@aurele-demo.example',
+    supervisor: 'admin@aurele-demo.example',
     admin: 'koji.wada@yometel.com',
 };
 const PREVIEW_STAFF_ROLES = ['staff', 'employee', 'supervisor'];
