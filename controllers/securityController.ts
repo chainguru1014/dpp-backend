@@ -32,8 +32,10 @@ exports.getInsights = async (req: any, res: any, next: any) => {
         if (!scope.allowed) {
             return next(new AppError(403, 'fail', 'You do not have permission to view security insights'), req, res, next);
         }
-        const days = Math.max(7, Math.min(365, parseInt(req.query?.days) || 90));
-        const since = new Date(Date.now() - days * 24 * 3600 * 1000);
+        // days=0 or 'all': every scan there is (the admin's default since 2026-12-10).
+        const all = req.query?.days === 'all' || String(req.query?.days) === '0';
+        const days = all ? 0 : Math.max(7, Math.min(365, parseInt(req.query?.days) || 90));
+        const since = all ? new Date(0) : new Date(Date.now() - days * 24 * 3600 * 1000);
 
         const productFilter: any = { is_deleted: { $ne: true } };
         if (scope.companyId) productFilter.company_id = scope.companyId;
