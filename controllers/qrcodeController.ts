@@ -668,6 +668,16 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             // an accidental double $in that mongoose can't merge.
             delete pFilter.product_id;
         }
+        // Only scans of products that still exist (client 2026-12-10): a
+        // deleted product's scans made rows that opened "Product not found"
+        // and figures no product page could show.
+        const liveIds = await Product.find({ is_deleted: { $ne: true } }).distinct('_id');
+        const liveSet = new Set(liveIds.map(String));
+        if (scanMatch.product_id && Array.isArray(scanMatch.product_id.$in)) {
+            scanMatch.product_id = { $in: scanMatch.product_id.$in.filter((id: any) => liveSet.has(String(id))) };
+        } else {
+            scanMatch.product_id = { $in: liveIds };
+        }
         pFilter = scanMatch;
         const scanScopeStage = [{ $match: pFilter }];
 
