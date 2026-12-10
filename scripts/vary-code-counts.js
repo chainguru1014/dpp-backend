@@ -55,7 +55,7 @@ const PRINTED = [0.75, 0.5, 0.9, 0.6, 0.4, 0.8, 0.55, 0.7, 0.45, 0.85];
     const add = target - have;
     if (add > 0) {
       // Reserve the numbers first, as the server's mint does.
-      const reserved = await products.findOneAndUpdate({ _id: p._id }, { $inc: { total_minted_amount: add } }, { returnDocument: 'before', returnOriginal: true });
+      const reserved = await products.findOneAndUpdate({ _id: p._id }, { $inc: { total_minted_amount: add } }, { returnDocument: 'before' });
       const start = (reserved.value || reserved).total_minted_amount || have;
       for (let j = 1; j <= add; j += 1) {
         const n = start + j;
