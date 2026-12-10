@@ -52,7 +52,11 @@ const PREFIX = {
       const ean13 = gtin.slice(1);
       if (!DRY) {
         await products.updateOne({ _id: p._id }, { $set: { gtin, gs1DigitalLink: true }, $unset: { 'identifier_printed_amounts.gs1dl': '' } });
-        await ids.updateMany({ product_id: p._id, source_type: 'barcode' }, { $set: { raw_value: ean13, gtin: ean13 } });
+        // Only the product's own GTIN barcode (the old 456… one); shop-
+        // internal numbers (starting with 2) stay as they are.
+        const own = await ids.findOne({ product_id: p._id, source_type: 'barcode', raw_value: { $in: [String(p.gtin || '').slice(1), ean13] } })
+          || await ids.findOne({ product_id: p._id, source_type: 'barcode', raw_value: /^456/ });
+        if (own && own.raw_value !== ean13) await ids.updateOne({ _id: own._id }, { $set: { raw_value: ean13, gtin: ean13 } });
       }
       // RFID: one SGTIN-96 per item (its number from the note "Item #n").
       const tags = await ids.find({ product_id: p._id, source_type: 'rfid' }).sort({ createdAt: 1, _id: 1 }).toArray();
