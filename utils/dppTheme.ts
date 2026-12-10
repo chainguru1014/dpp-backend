@@ -13,6 +13,14 @@ const DPP_SECTIONS = [
     { key: 'care', on: true },
     { key: 'compliance', on: true }
 ];
+// The Details page's tabs after Overview (app ProductDetailScreen), in the
+// brand's order; Overview is always first.
+const DPP_DETAIL_TABS = [
+    { key: 'materials', on: true },
+    { key: 'journey', on: true },
+    { key: 'lifecycle', on: true },
+    { key: 'impact', on: true }
+];
 // Blocks of the Product Overview screen; `on` = shown in the standard look.
 const DPP_BLOCKS = [
     { key: 'highlights', on: true },
@@ -54,6 +62,7 @@ const DEFAULT_DPP_THEME = {
     showProductId: true,
     blocks: DPP_BLOCKS.map((b) => ({ key: b.key, visible: b.on })),
     sections: DPP_SECTIONS.map((s) => ({ key: s.key, visible: true })),
+    detailTabs: DPP_DETAIL_TABS.map((s) => ({ key: s.key, visible: true })),
     message: { title: '', body: '' },
     cta: { label: '', url: '' }
 };
@@ -108,6 +117,7 @@ const normalizeDppTheme = (raw: any) => {
         showProductId: t.showProductId !== false,
         blocks: orderedList(t.blocks, DPP_BLOCKS),
         sections: orderedList(t.sections, DPP_SECTIONS),
+        detailTabs: orderedList(t.detailTabs, DPP_DETAIL_TABS),
         message: { title: text(t.message?.title, 80), body: text(t.message?.body, 400) },
         cta: { label: text(t.cta?.label, 40), url: text(t.cta?.url, 300).trim() }
     };
