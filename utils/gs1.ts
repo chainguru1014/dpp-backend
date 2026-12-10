@@ -87,4 +87,43 @@ const isValidGtin = (raw: string) => {
     return (10 - (sum % 10)) % 10 === Number(digits[digits.length - 1]);
 };
 
-module.exports = { parseGs1, normalizeGtin, isValidGtin };
+// GS1 check digit for the digits given (without it).
+const gs1CheckDigit = (body: string) => {
+    const digits = String(body).replace(/\D/g, '');
+    let sum = 0;
+    for (let i = 0; i < digits.length; i += 1) {
+        const d = Number(digits[digits.length - 1 - i]);
+        sum += d * (i % 2 === 0 ? 3 : 1);
+    }
+    return String((10 - (sum % 10)) % 10);
+};
+
+// SGTIN-96: the EPC an RFID tag carries for one item (GS1 EPC Tag Data
+// Standard): header 0x30, filter 1 (point-of-sale item), the partition for
+// the GS1 company prefix length, company prefix, indicator + item
+// reference, and the item's serial (38 bits). Returns 24 hex digits, or ''
+// when the GTIN / prefix length does not fit. (client 2026-12-10: every
+// code follows GS1, so EU systems read it.)
+const PARTITIONS = [
+    { cp: 12, cpBits: 40, irBits: 4 }, { cp: 11, cpBits: 37, irBits: 7 }, { cp: 10, cpBits: 34, irBits: 10 },
+    { cp: 9, cpBits: 30, irBits: 14 }, { cp: 8, cpBits: 27, irBits: 17 }, { cp: 7, cpBits: 24, irBits: 20 }, { cp: 6, cpBits: 20, irBits: 24 },
+];
+const encodeSgtin96 = (gtin: string, prefixLength: number, serial: number | string, filter = 1) => {
+    const g = normalizeGtin(gtin);
+    const p = PARTITIONS.findIndex((x) => x.cp === Number(prefixLength));
+    const n = BigInt(String(serial).replace(/\D/g, '') || '0');
+    if (g.length !== 14 || p < 0 || n >= (BigInt(1) << BigInt(38))) return '';
+    const { cp, cpBits, irBits } = PARTITIONS[p];
+    const companyPrefix = BigInt(g.slice(1, 1 + cp));
+    // The indicator digit first, then the item reference (no check digit).
+    const itemRef = BigInt(g[0] + g.slice(1 + cp, 13));
+    let v = BigInt(0x30);
+    v = (v << BigInt(3)) | BigInt(filter);
+    v = (v << BigInt(3)) | BigInt(p);
+    v = (v << BigInt(cpBits)) | companyPrefix;
+    v = (v << BigInt(irBits)) | itemRef;
+    v = (v << BigInt(38)) | n;
+    return v.toString(16).toUpperCase().padStart(24, '0');
+};
+
+module.exports = { parseGs1, normalizeGtin, isValidGtin, gs1CheckDigit, encodeSgtin96 };

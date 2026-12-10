@@ -81,9 +81,10 @@ const productSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    // On whenever the product has a GTIN (client 2026-12-10).
     gs1DigitalLink: {
         type: Boolean,
-        default: false
+        default: true
     },
     brandInfo: {
         name: {

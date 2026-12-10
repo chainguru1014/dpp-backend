@@ -40,6 +40,13 @@ const companySchema = new mongoose.Schema({
         type: [String],
         default: []
     },
+    // The company's GS1 company prefix (digits, 6-12 long). New products get
+    // their GTIN from it, and RFID tags their SGTIN-96 EPC (client 2026-12-10:
+    // every code follows GS1 for the EU passport).
+    gs1CompanyPrefix: {
+        type: String,
+        default: ''
+    },
     title: {
         type: String
     },

@@ -1,5 +1,6 @@
 const AppError = require('../utils/appError');
 const Product = require('../models/productModel');
+const Company = require('../models/companyModel');
 const QRcode = require('../models/qrcodeModel');
 const userModel = require('../models/userModel')
 const companyModel = require('../models/companyModel')
@@ -64,7 +65,24 @@ const delay = (ms : any) => new Promise(resolve => setTimeout(resolve, ms))
 // each carries the SKU/style-number prefix, e.g. "DNM-2501-01".
 const { getItemCategories, FALLBACK_CATEGORY_KEY } = require('../utils/itemCategories');
 
-const { normalizeGtin, isValidGtin } = require('../utils/gs1');
+const { normalizeGtin, isValidGtin, gs1CheckDigit } = require('../utils/gs1');
+
+// A new product without a GTIN gets the next free one under its company's
+// GS1 company prefix (client 2026-12-10). Returns '' when the company has
+// no prefix set.
+const nextGtinFor = async (companyId: any) => {
+    if (!companyId) return '';
+    const company = await Company.findById(companyId).select('gs1CompanyPrefix').lean();
+    const prefix = String(company?.gs1CompanyPrefix || '').replace(/\D/g, '');
+    if (prefix.length < 6 || prefix.length > 12) return '';
+    const refLen = 12 - prefix.length;
+    const used = await Product.find({ gtin: new RegExp(`^0${prefix}`) }).select('gtin').lean();
+    let next = 1;
+    used.forEach((p: any) => { const ref = Number(String(p.gtin).slice(1 + prefix.length, 13)); if (Number.isFinite(ref) && ref >= next) next = ref + 1; });
+    if (String(next).length > refLen) return '';
+    const body = `${prefix}${String(next).padStart(refLen, '0')}`;
+    return `0${body}${gs1CheckDigit(body)}`;
+};
 
 // Checks and normalizes body.gtin (when the request carries one). A GTIN
 // names exactly one product, so it cannot be reused. Returns an error
@@ -81,6 +99,8 @@ const applyGtin = async (body: any, currentId?: any) => {
         return `"${raw}" is not a valid GTIN. It has 8, 12, 13 or 14 digits and the last one is a check digit.`;
     }
     body.gtin = normalizeGtin(raw);
+    // A product with a GTIN is printed as a GS1 Digital Link.
+    body.gs1DigitalLink = true;
     const taken = await Product.findOne({ gtin: body.gtin, is_deleted: { $ne: true }, ...(currentId ? { _id: { $ne: currentId } } : {}) }).select('name').lean();
     if (taken) {
         return `GTIN ${raw} is already used by "${taken.name}".`;
@@ -341,6 +361,10 @@ exports.addProduct = async(req: any, res: any, next: any) => {
         const categoryError = await applyItemCategory(product, { isCreate: true });
         if (categoryError) {
             return next(new AppError(400, 'fail', categoryError), req, res, next);
+        }
+        if (!String(product.gtin || '').trim()) {
+            const auto = await nextGtinFor(product.company_id);
+            if (auto) product.gtin = auto;
         }
         const gtinError = await applyGtin(product);
         if (gtinError) {
