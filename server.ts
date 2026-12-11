@@ -22,7 +22,10 @@ if (!fs.existsSync(uploadsDir)) {
 }
 
 
-mongoose.connect(process.env.DATABASE,
+// 20 connections (the driver's default is 5): pages ask for many things at
+// once (the dashboard alone runs about 20 queries), and with 5 they waited
+// in line for each other, across all users (2026-12-11).
+mongoose.connect(process.env.DATABASE, { poolSize: 20 },
     (err: any) => {
         if(err) throw err;
         console.log('connected to MongoDB')
