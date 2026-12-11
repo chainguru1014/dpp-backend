@@ -10,12 +10,24 @@ const QRcode = require('../models/qrcodeModel');
 const { resolveCompanyScope } = require('../utils/companyScope');
 const { normalizeIdentifierValue, identifierLookupValues } = require('../utils/tagId');
 
+// Codes belong to the product's company, whoever registers them (the super
+// admin's codes were filed under its own account "Koji Wada", 2026-12-11).
+const productCompanyOf = async (productId: any, fallback: any) => {
+    try {
+        const p = await Product.findById(productId).select('company_id').lean();
+        return p?.company_id || fallback;
+    } catch (e) {
+        return fallback;
+    }
+};
+
 // Admin registers a barcode/GTIN (or an NFC/RFID tag ID) against a product
 // ahead of time, so a later scan of that identifier — by anyone, not just
 // through this platform's own minted QR codes — can resolve to a product.
 exports.register = async (req: any, res: any, next: any) => {
     try {
-        const { product_id, company_id, source_type, raw_value, note } = req.body || {};
+        const { product_id, company_id: bodyCompanyId, source_type, raw_value, note } = req.body || {};
+        const company_id = product_id ? await productCompanyOf(product_id, bodyCompanyId) : bodyCompanyId;
 
         if (!product_id || !company_id) {
             return next(new AppError(400, 'fail', 'product_id and company_id are required'));
@@ -69,7 +81,8 @@ exports.register = async (req: any, res: any, next: any) => {
 // block the rows that are new.
 exports.bulkRegister = async (req: any, res: any, next: any) => {
     try {
-        const { product_id, company_id, source_type, rows } = req.body || {};
+        const { product_id, company_id: bodyCompanyId, source_type, rows } = req.body || {};
+        const company_id = product_id ? await productCompanyOf(product_id, bodyCompanyId) : bodyCompanyId;
 
         if (!product_id || !company_id) {
             return next(new AppError(400, 'fail', 'product_id and company_id are required'));

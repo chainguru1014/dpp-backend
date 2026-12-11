@@ -289,6 +289,9 @@ exports.updateProduct = async(req: any, res: any, next: any) => {
         if (gtinError) {
             return next(new AppError(400, 'fail', gtinError), req, res, next);
         }
+        // An edit never moves a product to another company (saving used to
+        // send the signed-in account's company, 2026-12-11).
+        if (req.body) delete req.body.company_id;
         // Brand details always come from the company's brand profile.
         if (req.body && (req.body.brandInfo || req.body.company_id)) {
             await applyCompanyBrand(req.body, req.body.company_id || product.company_id, product.brandInfo?.toObject?.() || product.brandInfo);

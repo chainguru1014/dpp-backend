@@ -89,7 +89,9 @@ const resolvePmc = async ({ product_id, company_id, source_type, raw_value, qrco
             try {
                 pmc = await PMC.create({
                     product_id,
-                    company_id,
+                    // The product's own company, not the caller's (the super
+                    // admin's codes were filed under "Koji Wada", 2026-12-11).
+                    company_id: (await Product.findById(product_id).select('company_id').lean())?.company_id || company_id,
                     qrcode_id: normalizedQrcodeId,
                     security_qrcode_id: normalizedSecurityQrcodeId,
                     pmc_code: generatePmcCode()
