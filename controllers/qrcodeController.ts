@@ -404,18 +404,26 @@ exports.recordScan = async (req: any, res: any, next: any) => {
             source: location.source || (location.latitude != null ? 'gps' : '')
         } : undefined;
 
-        // Fill in country/city server-side when the client didn't send them —
-        // reverse-geocode GPS coords if present, otherwise geolocate the IP.
-        if (!loc?.country) {
-            if (loc && loc.latitude != null && loc.longitude != null) {
-                const place = await reverseGeocode(loc.latitude, loc.longitude);
-                if (place) loc = { ...loc, ...place };
+        // Country/city the client didn't send are filled in server-side
+        // (reverse-geocode GPS coords if present, otherwise geolocate the IP)
+        // right after the answer, so a scan never waits for those outside
+        // services (up to 3 s each) — see fillLocation below (2026-12-11).
+        const fillLocation = async (recordId: any) => {
+            try {
+                let filled: any = loc;
+                if (filled && filled.latitude != null && filled.longitude != null) {
+                    const place = await reverseGeocode(filled.latitude, filled.longitude);
+                    if (place) filled = { ...filled, ...place };
+                }
+                if (!filled?.country) {
+                    const byIp = await geolocateIp(ip);
+                    if (byIp) filled = filled && filled.latitude != null ? { ...byIp, latitude: filled.latitude, longitude: filled.longitude, source: filled.source } : byIp;
+                }
+                if (filled && filled !== loc) await ScanRecord.updateOne({ _id: recordId }, { $set: { location: filled } });
+            } catch (e) {
+                console.error('recordScan location fill failed:', e);
             }
-            if (!loc?.country) {
-                const byIp = await geolocateIp(ip);
-                if (byIp) loc = loc && loc.latitude != null ? { ...byIp, latitude: loc.latitude, longitude: loc.longitude, source: loc.source } : byIp;
-            }
-        }
+        };
 
         // Best-effort: stamp the scan with its PMC so analytics/AI tooling can
         // key off one canonical code instead of qrcode_id. Never blocks recording
@@ -454,7 +462,7 @@ exports.recordScan = async (req: any, res: any, next: any) => {
             console.error('PMC resolution failed for recordScan:', error);
         }
 
-        await ScanRecord.create({
+        const created = await ScanRecord.create({
             product_id,
             qrcode_id: token_id != null ? Number(token_id) : undefined,
             encrypt_data: String(encryptData),
@@ -469,9 +477,11 @@ exports.recordScan = async (req: any, res: any, next: any) => {
             pmc_code
         });
 
-        return res.status(201).json({
+        res.status(201).json({
             status: 'success'
         });
+        if (!loc?.country) fillLocation(created._id);
+        return;
     } catch (error) {
         next(error);
     }
@@ -536,19 +546,22 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             else match.product_id = { $in: [...liveSet].map((id) => new mongoose.Types.ObjectId(id)) };
         }
 
-        const pipeline: any[] = [
-            { $match: match },
-            { $sort: { scanned_at: -1 } },
+        // Each scan's user, product and that user's reactions to it.
+        const joinStages: any[] = [
             { $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'user' } },
             { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
             { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'product' } },
             { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
             {
+                // Matched on user_id by the (user_id, product_id) index, then the
+                // product: the same reactions, without reading them all per scan.
                 $lookup: {
                     from: 'productreactions',
-                    let: { uid: '$user_id', pid: '$product_id' },
+                    localField: 'user_id',
+                    foreignField: 'user_id',
+                    let: { pid: '$product_id' },
                     pipeline: [
-                        { $match: { $expr: { $and: [{ $eq: ['$user_id', '$$uid'] }, { $eq: ['$product_id', '$$pid'] }] } } },
+                        { $match: { $expr: { $eq: ['$product_id', '$$pid'] } } },
                         { $project: { reaction: 1 } }
                     ],
                     as: 'reactionsArr'
@@ -564,23 +577,24 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             }
         ];
 
+        const filterStages: any[] = [];
         if (reaction === 'like' || reaction === 'dislike' || reaction === 'buy') {
-            pipeline.push({ $match: { reactionValues: reaction } });
+            filterStages.push({ $match: { reactionValues: reaction } });
         }
-        if (loggedIn === 'true') pipeline.push({ $match: { user_id: { $ne: null } } });
-        else if (loggedIn === 'false') pipeline.push({ $match: { user_id: { $in: [null, undefined] } } });
+        if (loggedIn === 'true') filterStages.push({ $match: { user_id: { $ne: null } } });
+        else if (loggedIn === 'false') filterStages.push({ $match: { user_id: { $in: [null, undefined] } } });
 
         // Dedicated who/where fields (alongside the catch-all `q` search below)
         // — who scanned it, and where it was scanned from.
         if (username && String(username).trim()) {
             const safe = String(username).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const rx = new RegExp(safe, 'i');
-            pipeline.push({ $match: { $or: [{ 'user.name': rx }, { 'user.email': rx }] } });
+            filterStages.push({ $match: { $or: [{ 'user.name': rx }, { 'user.email': rx }] } });
         }
         if (location && String(location).trim()) {
             const safe = String(location).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const rx = new RegExp(safe, 'i');
-            pipeline.push({
+            filterStages.push({
                 $match: {
                     $or: [{ 'location.city': rx }, { 'location.region': rx }, { 'location.country': rx }, { ip: rx }]
                 }
@@ -590,7 +604,7 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         if (q && String(q).trim()) {
             const safe = String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const rx = new RegExp(safe, 'i');
-            pipeline.push({
+            filterStages.push({
                 $match: {
                     $or: [
                         { 'user.name': rx }, { 'user.email': rx },
@@ -602,28 +616,41 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             });
         }
 
-        pipeline.push({
-            $facet: {
-                data: [
-                    { $skip: (pageNum - 1) * limitNum },
-                    { $limit: limitNum },
-                    {
-                        $project: {
-                            _id: 1, scanned_at: 1, source: 1, ip: 1, location: 1,
-                            security_verified: 1, security_qrcode_id: 1, qrcode_id: 1, pmc_code: 1,
-                            identifier_type: 1,
-                            like: 1, dislike: 1, buy: 1,
-                            user: {
-                                _id: '$user._id', name: '$user.name', email: '$user.email',
-                                userType: '$user.userType', country: '$user.country'
-                            },
-                            product: { _id: '$product._id', name: '$product.name', model: '$product.model' }
-                        }
-                    }
-                ],
-                total: [{ $count: 'count' }]
+        // Speed (2026-12-11): the joins run only for the page shown, unless a
+        // filter needs the joined fields (user name, product name, reaction).
+        // Same rows, order and total as before.
+        const joinFirst = !!(reaction === 'like' || reaction === 'dislike' || reaction === 'buy'
+            || (username && String(username).trim()) || (q && String(q).trim()));
+        const pageProject = {
+            $project: {
+                _id: 1, scanned_at: 1, source: 1, ip: 1, location: 1,
+                security_verified: 1, security_qrcode_id: 1, qrcode_id: 1, pmc_code: 1,
+                identifier_type: 1,
+                like: 1, dislike: 1, buy: 1,
+                user: {
+                    _id: '$user._id', name: '$user.name', email: '$user.email',
+                    userType: '$user.userType', country: '$user.country'
+                },
+                product: { _id: '$product._id', name: '$product.name', model: '$product.model' }
             }
-        });
+        };
+        const pipeline: any[] = [
+            { $match: match },
+            { $sort: { scanned_at: -1 } },
+            ...(joinFirst ? joinStages : []),
+            ...filterStages,
+            {
+                $facet: {
+                    data: [
+                        { $skip: (pageNum - 1) * limitNum },
+                        { $limit: limitNum },
+                        ...(joinFirst ? [] : joinStages),
+                        pageProject
+                    ],
+                    total: [{ $count: 'count' }]
+                }
+            }
+        ];
 
         const result = await ScanRecord.aggregate(pipeline);
         const data = result[0]?.data || [];
@@ -699,7 +726,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
         const [
             totalScans, totalUsers, totalCompanies, totalProducts,
             uniqueScannerIds, byDayAgg, sourceAgg, securityAgg, reactionsAgg,
-            loggedInScans, topProductsAgg, topBrandsAgg, identifierTypeAgg, uniquePmcCodes
+            loggedInScans, identifierTypeAgg, uniquePmcCodes
         ] = await Promise.all([
             ScanRecord.countDocuments({ ...pFilter }),
             User.countDocuments({ role: 'User' }),
@@ -714,39 +741,27 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$security_verified', count: { $sum: 1 } } }]),
             ProductReaction.aggregate([...scanScopeStage, { $group: { _id: '$reaction', count: { $sum: 1 } } }]),
             ScanRecord.countDocuments({ user_id: { $ne: null }, ...pFilter }),
-            ScanRecord.aggregate([
-                ...scanScopeStage,
-                { $group: { _id: '$product_id', count: { $sum: 1 } } },
-                { $sort: { count: -1 } }, { $limit: 6 },
-                { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } },
-                { $unwind: { path: '$p', preserveNullAndEmptyArrays: true } },
-                { $project: { name: { $ifNull: ['$p.name', 'Unknown'] }, count: 1 } }
-            ]),
-            ScanRecord.aggregate([
-                ...scanScopeStage,
-                { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'p' } },
-                { $unwind: '$p' },
-                { $group: { _id: '$p.company_id', count: { $sum: 1 } } },
-                { $sort: { count: -1 } }, { $limit: 6 },
-                { $lookup: { from: 'companies', localField: '_id', foreignField: '_id', as: 'c' } },
-                { $unwind: { path: '$c', preserveNullAndEmptyArrays: true } },
-                { $project: { name: { $ifNull: ['$c.name', 'Unknown'] }, count: 1 } }
-            ]),
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$identifier_type', count: { $sum: 1 } } }]),
             ScanRecord.distinct('pmc_code', { pmc_code: { $nin: [null, ''] }, ...pFilter })
         ]);
 
         // --- Traceability Overview dashboard additions ---
+        // Speed (2026-12-11): scans are grouped by product once and joined to
+        // the products in memory, instead of a product $lookup per scan in
+        // five pipelines. Same figures as before.
         const [
-            categoryAgg, countryAgg, uniqueItemsAgg, uniqueSkusAgg, storesAgg, traceRowsAgg,
+            byProductAgg, countryAgg, uniqueItemsAgg, storesAgg,
             originCountryOptions, cityOptions
         ] = await Promise.all([
             ScanRecord.aggregate([
                 ...scanScopeStage,
-                { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'p' } },
-                { $unwind: '$p' },
-                { $group: { _id: { $ifNull: ['$p.itemCategory', 'others'] }, count: { $sum: 1 } } },
-                { $sort: { count: -1 } }
+                { $group: {
+                    _id: '$product_id',
+                    count: { $sum: 1 },
+                    cities: { $push: '$location.city' },
+                    countries: { $push: '$location.country' },
+                    ips: { $push: '$ip' }
+                }}
             ]),
             ScanRecord.aggregate([
                 ...scanScopeStage,
@@ -760,15 +775,6 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 { $group: { _id: { p: '$product_id', q: '$qrcode_id' } } },
                 { $count: 'total' }
             ]),
-            ScanRecord.aggregate([
-                ...scanScopeStage,
-                { $group: { _id: '$product_id' } },
-                { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } },
-                { $unwind: '$p' },
-                { $match: { 'p.skuStyleNumber': { $nin: [null, ''] } } },
-                { $group: { _id: '$p.skuStyleNumber' } },
-                { $count: 'total' }
-            ]),
             // No dedicated "retail store" entity exists in this data model —
             // approximated as distinct (ip, city) pairs seen across scans.
             ScanRecord.aggregate([
@@ -776,24 +782,6 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 { $match: { ip: { $nin: [null, ''] } } },
                 { $group: { _id: { ip: '$ip', city: '$location.city' } } },
                 { $count: 'total' }
-            ]),
-            ScanRecord.aggregate([
-                ...scanScopeStage,
-                { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'p' } },
-                { $unwind: '$p' },
-                { $group: {
-                    _id: '$product_id',
-                    productName: { $first: '$p.name' },
-                    itemCategory: { $first: { $ifNull: ['$p.itemCategory', 'others'] } },
-                    skuStyleNumber: { $first: '$p.skuStyleNumber' },
-                    originCountry: { $first: '$p.traceabilityEsg.madeIn' },
-                    totalScanned: { $sum: 1 },
-                    cities: { $push: '$location.city' },
-                    countries: { $push: '$location.country' },
-                    ips: { $push: '$ip' }
-                }},
-                { $sort: { totalScanned: -1 } },
-                { $limit: 25 }
             ]),
             Product.distinct('traceabilityEsg.madeIn', { is_deleted: { $ne: true }, 'traceabilityEsg.madeIn': { $nin: [null, ''] } }),
             ScanRecord.distinct('location.city', { 'location.city': { $nin: [null, ''] } })
@@ -806,7 +794,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         const asOfMatch = { ...pFilter, scanned_at: { ...(pFilter.scanned_at || {}), $lte: thirtyDaysAgo } };
         const [
-            scansAsOf, uniqueItemsAsOfAgg, uniqueSkusAsOfAgg, storesAsOfAgg, countriesAsOfAgg
+            scansAsOf, uniqueItemsAsOfAgg, productsAsOfAgg, storesAsOfAgg, countriesAsOfAgg
         ] = await Promise.all([
             ScanRecord.countDocuments(asOfMatch),
             ScanRecord.aggregate([
@@ -816,12 +804,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             ]),
             ScanRecord.aggregate([
                 { $match: asOfMatch },
-                { $group: { _id: '$product_id' } },
-                { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } },
-                { $unwind: '$p' },
-                { $match: { 'p.skuStyleNumber': { $nin: [null, ''] } } },
-                { $group: { _id: '$p.skuStyleNumber' } },
-                { $count: 'total' }
+                { $group: { _id: '$product_id' } }
             ]),
             ScanRecord.aggregate([
                 { $match: { ...asOfMatch, ip: { $nin: [null, ''] } } },
@@ -834,6 +817,57 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 { $count: 'total' }
             ])
         ]);
+        // The products (and their companies) the scans above belong to, once.
+        const productIds = Array.from(new Set([...byProductAgg, ...productsAsOfAgg].map((r: any) => String(r._id))));
+        const productDocs = productIds.length
+            ? await Product.find({ _id: { $in: productIds } }).select('name company_id itemCategory skuStyleNumber traceabilityEsg.madeIn').lean()
+            : [];
+        const productById = new Map<string, any>(productDocs.map((p: any) => [String(p._id), p]));
+        const companyIds = Array.from(new Set(productDocs.map((p: any) => p.company_id).filter(Boolean).map(String)));
+        const companyDocs = companyIds.length ? await Company.find({ _id: { $in: companyIds } }).select('name').lean() : [];
+        const companyNameById = new Map<string, any>(companyDocs.map((c: any) => [String(c._id), c.name]));
+        const byCount = (a: any, b: any) => b.count - a.count;
+        const categoryOf = (p: any) => (p.itemCategory == null ? 'others' : p.itemCategory);
+        const hasSku = (p: any) => p && p.skuStyleNumber != null && p.skuStyleNumber !== '';
+        // Scans of products that exist (the old pipelines' $unwind dropped the rest).
+        const scannedProducts = byProductAgg.filter((r: any) => productById.has(String(r._id)));
+
+        const topProductsAgg = [...byProductAgg].sort(byCount).slice(0, 6)
+            .map((r: any) => ({ _id: r._id, count: r.count, name: productById.get(String(r._id))?.name ?? 'Unknown' }));
+        const brandCounts = new Map<string, any>();
+        scannedProducts.forEach((r: any) => {
+            const cid = productById.get(String(r._id)).company_id;
+            const key = String(cid ?? '');
+            const row = brandCounts.get(key) || { _id: cid ?? null, count: 0 };
+            row.count += r.count;
+            brandCounts.set(key, row);
+        });
+        const topBrandsAgg = [...brandCounts.values()].sort(byCount).slice(0, 6)
+            .map((r: any) => ({ _id: r._id, count: r.count, name: companyNameById.get(String(r._id)) ?? 'Unknown' }));
+        const categoryAgg: any[] = [];
+        {
+            const m = new Map<string, number>();
+            scannedProducts.forEach((r: any) => { const k = categoryOf(productById.get(String(r._id))); m.set(k, (m.get(k) || 0) + r.count); });
+            m.forEach((count, _id) => categoryAgg.push({ _id, count }));
+        }
+        const skuCount = (rows: any[]) => new Set(rows.map((r: any) => productById.get(String(r._id))).filter(hasSku).map((p: any) => p.skuStyleNumber)).size;
+        const uniqueSkusAgg = [{ total: skuCount(byProductAgg) }];
+        const uniqueSkusAsOfAgg = [{ total: skuCount(productsAsOfAgg) }];
+        const traceRowsAgg = scannedProducts.map((r: any) => {
+            const p = productById.get(String(r._id));
+            return {
+                _id: r._id,
+                productName: p.name,
+                itemCategory: categoryOf(p),
+                skuStyleNumber: p.skuStyleNumber,
+                originCountry: p.traceabilityEsg?.madeIn,
+                totalScanned: r.count,
+                cities: r.cities,
+                countries: r.countries,
+                ips: r.ips
+            };
+        }).sort((a: any, b: any) => b.totalScanned - a.totalScanned).slice(0, 25);
+
         // Percent grown since 30 days ago — null when there's nothing to
         // compare against yet (so the UI can show e.g. "New" instead of a
         // misleading 0%/divide-by-zero result).
@@ -1035,9 +1069,9 @@ exports.getScannedProducts = async (req: any, res: any, next: any) => {
                 // product page loads its full passport itself.
                 $lookup: {
                     from: 'products',
-                    let: { pid: '$latest.product_id' },
+                    localField: 'latest.product_id',
+                    foreignField: '_id',
                     pipeline: [
-                        { $match: { $expr: { $eq: ['$_id', '$$pid'] } } },
                         { $project: { name: 1, model: 1, images: 1, videos: 1, brandInfo: 1, price: 1, currency: 1, productType: 1, color: 1, size: 1, company_id: 1, itemCategory: 1, skuStyleNumber: 1, gtin: 1, is_deleted: 1 } }
                     ],
                     as: 'product'

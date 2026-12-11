@@ -15,6 +15,19 @@ const { applyCompanyBrand } = require('../utils/brandProfile');
 const ProductHolding = require('../models/productHoldingModel');
 const { createNotification } = require('./notificationController');
 const { resolveCompanyScope } = require('../utils/companyScope');
+const { fillDefaults } = require('../utils/leanDefaults');
+
+// Products with their company, as plain objects (several times faster than
+// full documents) with the same schema defaults filled in, so the answer
+// is the same as before (2026-12-11).
+const findProductsWithCompany = async (filter: any) => {
+    const docs = await Product.find(filter).populate('company_id').lean();
+    docs.forEach((d: any) => {
+        fillDefaults(d, Product.schema);
+        if (d.company_id && typeof d.company_id === 'object') fillDefaults(d.company_id, Company.schema);
+    });
+    return docs;
+};
 
 /**
  * Fire-and-forget "Lifecycle updated" notification to every app user who has
@@ -162,12 +175,7 @@ exports.getAllProducts = async(req: any, res: any, next: any) => {
             }
         });
         
-        console.log('getAllProducts filter:', JSON.stringify(filter, null, 2));
-        const doc = await Product.find(filter).populate('company_id');
-        console.log('getAllProducts found:', doc.length, 'products');
-        if (doc.length > 0) {
-            console.log('Sample product company_id:', doc[0].company_id);
-        }
+        const doc = await findProductsWithCompany(filter);
         
         res.status(200).json({
             status: 'success',
@@ -197,7 +205,7 @@ exports.getProductsByUser = async (req: any, res: any, next: any) => {
             filter.company_id = userId;
         }
 
-        const doc = await Product.find(filter).populate('company_id');
+        const doc = await findProductsWithCompany(filter);
 
         res.status(200).json({
             status: 'success',
@@ -687,7 +695,6 @@ exports.mint = async(req: any, res: any, next: any) => {
     try {
         const product = await Product.findById(req.params.id);
 
-        console.log(product);
         let start = new Date();
 
         if (!product) {
@@ -717,7 +724,13 @@ exports.mint = async(req: any, res: any, next: any) => {
         );
         const startOffset = reserved?.total_minted_amount || 0;
 
-        for (let j = 1; j <= mintAmount; j ++ ) {
+        // Speed (2026-12-11): codes are made 25 at a time instead of one by
+        // one (each takes several database steps); every code still gets
+        // its own number in the reserved range, its PMC and its serials. A
+        // product with child products keeps the one-by-one order, as each
+        // item's child codes are reserved in item order.
+        const hasChildProducts = !!(await Product.exists({ parent: product._id }));
+        const mintItem = async (j: number) => {
             await QRcode.create({
                 product_id: product._id,
                 company_id: companyId,
@@ -745,13 +758,15 @@ exports.mint = async(req: any, res: any, next: any) => {
                 })
             }
 
-            const products = await Product.find({parent:product._id})
-
-            if(products.length > 0) {
+            if (hasChildProducts) {
                 await mintChildProduct(product._id, startOffset + j)
             }
-
-
+        };
+        const BATCH = hasChildProducts ? 1 : 25;
+        for (let first = 1; first <= mintAmount; first += BATCH) {
+            const batch: Promise<void>[] = [];
+            for (let j = first; j < first + BATCH && j <= mintAmount; j += 1) batch.push(mintItem(j));
+            await Promise.all(batch);
         }
         let end = new Date();
         console.log(end.getTime() - start.getTime())
