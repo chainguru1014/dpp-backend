@@ -290,6 +290,32 @@ exports.list = async (req: any, res: any, next: any) => {
             products.forEach((p: any) => { byId[String(p._id)] = { name: p.name || '', images: p.images, color: p.color || '', size: p.size || '' }; });
             docs = docs.map((d) => ({ ...d, product: byId[d.productId] || null }));
         }
+        // The item's passport ID (as on Scans and security): by its QR number,
+        // else by the scanned code.
+        if (docs.length) {
+            try {
+                const PMC = require('../models/pmcModel');
+                const PmcIdentifier = require('../models/pmcIdentifierModel');
+                const byQr: any = {};
+                const qrPairs = docs.filter((d) => mongoose.Types.ObjectId.isValid(d.productId) && /^\d+$/.test(String(d.qrcodeId || '')));
+                if (qrPairs.length) {
+                    const pmcs = await PMC.find({ $or: qrPairs.map((d) => ({ product_id: d.productId, qrcode_id: Number(d.qrcodeId) })) }).select('product_id qrcode_id pmc_code').lean();
+                    pmcs.forEach((x: any) => { byQr[`${x.product_id}:${x.qrcode_id}`] = x.pmc_code; });
+                }
+                const raws = [...new Set(docs.map((d) => String(d.rawValue || '').trim()).filter(Boolean))];
+                const byRaw: any = {};
+                if (raws.length) {
+                    const ids = await PmcIdentifier.find({ raw_value: { $in: raws } }).select('raw_value pmc_id').lean();
+                    const pmcs = ids.length ? await PMC.find({ _id: { $in: ids.map((x: any) => x.pmc_id) } }).select('pmc_code').lean() : [];
+                    const codeOf: any = {};
+                    pmcs.forEach((x: any) => { codeOf[String(x._id)] = x.pmc_code; });
+                    ids.forEach((x: any) => { if (codeOf[String(x.pmc_id)]) byRaw[x.raw_value] = codeOf[String(x.pmc_id)]; });
+                }
+                docs = docs.map((d) => ({ ...d, pmc_code: byQr[`${d.productId}:${d.qrcodeId}`] || byRaw[String(d.rawValue || '').trim()] || '' }));
+            } catch (e) {
+                console.error('Passport IDs for captures failed:', e);
+            }
+        }
 
         // Super admin spans companies — tag each capture with its company name.
         if (isSuper && docs.length) {

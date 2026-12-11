@@ -500,6 +500,13 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         if (user_id && mongoose.Types.ObjectId.isValid(String(user_id))) {
             match.user_id = new mongoose.Types.ObjectId(String(user_id));
         }
+        // Consumers' scans only (client 2026-12-11): a scan made under an
+        // employee or company account belongs to Staff scan records.
+        if (!match.user_id) {
+            const Employee = require('../models/employeeModel');
+            const [empIds, companyIds] = await Promise.all([Employee.distinct('_id'), Company.distinct('_id')]);
+            match.user_id = { $nin: [...empIds, ...companyIds] };
+        }
         if (source === 'scan' || source === 'visit') match.source = source;
         if (from || to) {
             match.scanned_at = {};
