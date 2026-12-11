@@ -20,6 +20,9 @@ const identifierFormatError = (sourceType: string, value: string): string => {
         return '';
     }
     if (sourceType === 'nfc') {
+        // Or the item's GS1 Digital Link written onto the tag (the admin's
+        // Create makes those, as RFID's tag numbers; client 2026-12-11).
+        if (/^https?:\/\//i.test(v)) return identifierFormatError('gs1dl', v);
         const hex = v.replace(/[:\s-]/g, '');
         if (!/^[0-9a-f]+$/i.test(hex) || ![8, 14, 16, 20].includes(hex.length)) return 'An NFC tag ID is 4, 7, 8 or 10 bytes in hexadecimal.';
         return '';
