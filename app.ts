@@ -196,6 +196,11 @@ const path = require('path');
 const uploadsPath = path.join(__dirname, 'uploads');
 const remoteFilesBaseUrl = process.env.REMOTE_FILES_BASE_URL || 'https://api.innosynch.com/files';
 
+// Uploaded files never change: each gets a new unique name (time + uniqid,
+// see utils/upload), so browsers and the app may keep them for a year
+// instead of asking again for every photo on every view (2026-12-11).
+const UPLOAD_CACHE = 'public, max-age=31536000, immutable';
+
 // File fallback: if local upload is missing, proxy it from the VPS file host.
 app.get('/files/:filename', async (req: any, res: any, next: any) => {
     try {
@@ -203,7 +208,7 @@ app.get('/files/:filename', async (req: any, res: any, next: any) => {
         const localFilePath = path.join(uploadsPath, safeFilename);
 
         if (fs.existsSync(localFilePath)) {
-            return res.sendFile(localFilePath);
+            return res.sendFile(localFilePath, { headers: { 'Cache-Control': UPLOAD_CACHE }, cacheControl: false });
         }
 
         const remoteUrl = `${remoteFilesBaseUrl}/${encodeURIComponent(safeFilename)}`;
@@ -219,6 +224,7 @@ app.get('/files/:filename', async (req: any, res: any, next: any) => {
         const contentType = remoteResponse.headers.get('content-type') || 'application/octet-stream';
         const fileBuffer = await remoteResponse.buffer();
         res.setHeader('Content-Type', contentType);
+        res.setHeader('Cache-Control', UPLOAD_CACHE);
         return res.send(fileBuffer);
     } catch (error) {
         return next(error);
