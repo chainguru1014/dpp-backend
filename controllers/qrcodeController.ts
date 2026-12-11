@@ -123,11 +123,20 @@ const getPublicProductPayload = async (productId: any, qrcodeId: any) => {
         return null;
     });
 
-    const [companyDoc, brandTagline, qrcodeImage, pmc_code] = await Promise.all([
+    // The brand's product page design, sent with the product so the page is
+    // drawn in it at once (the app used to ask for it only after the product
+    // arrived: one more round trip, and the standard look flashed first).
+    // Same lookup as GET /company/:id/dpp-theme?brand=<name>.
+    const brandThemeLookup = brandCompanyId
+        ? require('./brandController').themeForBrand(brandCompanyId, normalizedProduct.brandInfo?.name).catch(() => null)
+        : Promise.resolve(null);
+
+    const [companyDoc, brandTagline, qrcodeImage, pmc_code, brandTheme] = await Promise.all([
         companyLookup,
         brandTaglineLookup,
         qrcode.toDataURL(scannedQRCode),
         pmcLookup,
+        brandThemeLookup,
     ]);
 
     if (normalizedProduct.brandInfo) {
@@ -149,6 +158,7 @@ const getPublicProductPayload = async (productId: any, qrcodeId: any) => {
         serialInfos: serials,
         scannedQRCode,
         pmc_code,
+        brandTheme,
         // 'blocked' = the brand marked this label as a suspected copy.
         item_status: qrcodeData.blocked ? 'blocked' : 'ok'
     };

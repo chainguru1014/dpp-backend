@@ -57,11 +57,16 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Cache-Control'],
     credentials: false,
     preflightContinue: false,
-    optionsSuccessStatus: 204
+    optionsSuccessStatus: 204,
+    // Browsers may reuse this permission answer for 2 hours (Chrome's
+    // limit) instead of asking again before almost every call: each call
+    // carries a sign-in token, so without it the admin site and the web app
+    // paid an extra round trip (~0.25 s from Japan) per request.
+    maxAge: 7200
 }));
 
 // Handle preflight requests explicitly
-app.options('*', cors());
+app.options('*', cors({ maxAge: 7200 }));
 
 // Set security HTTP headers (configured to work with CORS)
 app.use(helmet({
@@ -202,12 +207,50 @@ const remoteFilesBaseUrl = process.env.REMOTE_FILES_BASE_URL || 'https://api.inn
 const UPLOAD_CACHE = 'public, max-age=31536000, immutable';
 
 // File fallback: if local upload is missing, proxy it from the VPS file host.
+// ?w=<width>: a smaller copy for lists, cards and phone screens (a 1600 px
+// product photo of 330 KB is ~50 KB at 640 px). Made once with sharp, kept
+// in uploads/_sized/<width>/, then served from disk. Only these widths, so
+// nobody can fill the disk with sizes; anything sharp cannot read (video,
+// PDF, SVG, GIF) is served as the original.
+const SIZED_WIDTHS = [160, 320, 480, 640, 960, 1280];
+const SIZABLE = /\.(jpe?g|png|webp)$/i;
+const sizingNow = new Map<string, Promise<string | null>>();
+const sizedCopy = (localFilePath: string, safeFilename: string, width: number): Promise<string | null> => {
+    const out = path.join(uploadsPath, '_sized', String(width), `${safeFilename}.webp`);
+    if (fs.existsSync(out)) return Promise.resolve(out);
+    const key = `${width}/${safeFilename}`;
+    if (!sizingNow.has(key)) {
+        const job = (async () => {
+            try {
+                const sharp = require('sharp');
+                await fs.promises.mkdir(path.dirname(out), { recursive: true });
+                const tmp = `${out}.${process.pid}.tmp`;
+                await sharp(localFilePath).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toFile(tmp);
+                await fs.promises.rename(tmp, out);
+                return out;
+            } catch (error) {
+                console.error('Sized copy failed:', safeFilename, width, (error as any)?.message);
+                return null;
+            } finally {
+                sizingNow.delete(key);
+            }
+        })();
+        sizingNow.set(key, job);
+    }
+    return sizingNow.get(key) as Promise<string | null>;
+};
+
 app.get('/files/:filename', async (req: any, res: any, next: any) => {
     try {
         const safeFilename = path.basename(req.params.filename || '');
         const localFilePath = path.join(uploadsPath, safeFilename);
 
         if (fs.existsSync(localFilePath)) {
+            const width = Number(req.query?.w);
+            if (SIZED_WIDTHS.includes(width) && SIZABLE.test(safeFilename)) {
+                const sized = await sizedCopy(localFilePath, safeFilename, width);
+                if (sized) return res.sendFile(sized, { headers: { 'Cache-Control': UPLOAD_CACHE, 'Content-Type': 'image/webp' }, cacheControl: false });
+            }
             return res.sendFile(localFilePath, { headers: { 'Cache-Control': UPLOAD_CACHE }, cacheControl: false });
         }
 
