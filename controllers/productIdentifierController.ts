@@ -9,6 +9,7 @@ const { resolvePmc } = require('../services/pmcService');
 const QRcode = require('../models/qrcodeModel');
 const { resolveCompanyScope } = require('../utils/companyScope');
 const { normalizeIdentifierValue, identifierLookupValues } = require('../utils/tagId');
+const { identifierFormatError } = require('../utils/identifierFormat');
 
 // Codes belong to the product's company, whoever registers them (the super
 // admin's codes were filed under its own account "Koji Wada", 2026-12-11).
@@ -38,6 +39,10 @@ exports.register = async (req: any, res: any, next: any) => {
         const normalizedRawValue = normalizeIdentifierValue(source_type, raw_value);
         if (!normalizedRawValue) {
             return next(new AppError(400, 'fail', 'raw_value is required'));
+        }
+        const formatError = identifierFormatError(source_type, normalizedRawValue);
+        if (formatError) {
+            return next(new AppError(400, 'fail', formatError));
         }
 
         const gs1 = parseGs1(normalizedRawValue);
@@ -93,6 +98,9 @@ exports.bulkRegister = async (req: any, res: any, next: any) => {
         if (!Array.isArray(rows) || rows.length === 0) {
             return next(new AppError(400, 'fail', 'rows must be a non-empty array'));
         }
+        if (rows.length > 5000) {
+            return next(new AppError(400, 'fail', 'At most 5000 codes can be imported at once.'));
+        }
 
         let inserted = 0;
         let skipped = 0;
@@ -102,6 +110,12 @@ exports.bulkRegister = async (req: any, res: any, next: any) => {
             const normalizedRawValue = normalizeIdentifierValue(source_type, row?.raw_value);
             if (!normalizedRawValue) {
                 skipped++;
+                continue;
+            }
+            // Not a real code of this kind: refused, reported (client 2026-12-11).
+            const formatError = identifierFormatError(source_type, normalizedRawValue);
+            if (formatError) {
+                errors.push({ raw_value: normalizedRawValue, message: formatError });
                 continue;
             }
             try {
@@ -176,6 +190,11 @@ exports.pair = async (req: any, res: any, next: any) => {
             const fail = (message: string) => errors.push({ qrcode_id: row?.qrcode_id, raw_value: rawValue, message });
             if (!rawValue || !Number.isInteger(qrcodeId) || qrcodeId < 1) {
                 fail('Needs an item number and a tag ID.');
+                continue;
+            }
+            const pairFormatError = identifierFormatError(source_type, rawValue);
+            if (pairFormatError) {
+                fail(pairFormatError);
                 continue;
             }
             try {
