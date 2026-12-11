@@ -318,11 +318,14 @@ exports.removeAlbumItem = async (req: any, res: any, next: any) => {
         const mongoose = require('mongoose');
         const userId = toObjectIdIfValid(mongoose, req.body?.user_id);
         const productId = toObjectIdIfValid(mongoose, req.body?.product_id);
-        const tokenId = req.body?.token_id != null ? Number(req.body.token_id) : null;
         if (!userId || !productId) {
             return res.status(400).json({ status: 'fail', message: 'user_id and product_id are required' });
         }
-        await AlbumItem.findOneAndDelete({ user_id: userId, product_id: productId, token_id: tokenId });
+        // Favorites is one heart per product: removing it removes every saved
+        // item of the product, whatever code it was saved with. Removing only
+        // the one with this token left the others, and the heart came back
+        // filled on the next load (iPhone, 2026-12-11).
+        await AlbumItem.deleteMany({ user_id: userId, product_id: productId });
         return res.status(200).json({ status: 'success', added: false });
     } catch (error) {
         next(error);
