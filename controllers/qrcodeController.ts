@@ -577,9 +577,16 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             }
         ];
 
+        // Filters on joined fields are resolved to ids first (who reacted,
+        // which users / products match), so they run before the joins:
+        // the same rows as matching after joining every scan (2026-12-11).
         const filterStages: any[] = [];
+        const usersMatching = async (rx: RegExp) => (await User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id').lean()).map((u: any) => u._id);
         if (reaction === 'like' || reaction === 'dislike' || reaction === 'buy') {
-            filterStages.push({ $match: { reactionValues: reaction } });
+            const pairs = await ProductReaction.find({ reaction }).select('user_id product_id').lean();
+            filterStages.push({ $match: pairs.length
+                ? { $or: pairs.map((r: any) => ({ user_id: r.user_id, product_id: r.product_id })) }
+                : { _id: { $in: [] } } });
         }
         if (loggedIn === 'true') filterStages.push({ $match: { user_id: { $ne: null } } });
         else if (loggedIn === 'false') filterStages.push({ $match: { user_id: { $in: [null, undefined] } } });
@@ -589,7 +596,7 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         if (username && String(username).trim()) {
             const safe = String(username).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const rx = new RegExp(safe, 'i');
-            filterStages.push({ $match: { $or: [{ 'user.name': rx }, { 'user.email': rx }] } });
+            filterStages.push({ $match: { user_id: { $in: await usersMatching(rx) } } });
         }
         if (location && String(location).trim()) {
             const safe = String(location).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -604,11 +611,15 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         if (q && String(q).trim()) {
             const safe = String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const rx = new RegExp(safe, 'i');
+            const [qUsers, qProducts] = await Promise.all([
+                usersMatching(rx),
+                Product.find({ $or: [{ name: rx }, { model: rx }] }).select('_id').lean().then((ps: any[]) => ps.map((p: any) => p._id))
+            ]);
             filterStages.push({
                 $match: {
                     $or: [
-                        { 'user.name': rx }, { 'user.email': rx },
-                        { 'product.name': rx }, { 'product.model': rx },
+                        { user_id: { $in: qUsers } },
+                        { product_id: { $in: qProducts } },
                         { ip: rx }, { 'location.city': rx }, { 'location.country': rx },
                         { pmc_code: rx }
                     ]
@@ -616,11 +627,8 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             });
         }
 
-        // Speed (2026-12-11): the joins run only for the page shown, unless a
-        // filter needs the joined fields (user name, product name, reaction).
-        // Same rows, order and total as before.
-        const joinFirst = !!(reaction === 'like' || reaction === 'dislike' || reaction === 'buy'
-            || (username && String(username).trim()) || (q && String(q).trim()));
+        // Speed (2026-12-11): the joins run only for the page shown. Same
+        // rows, order and total as before.
         const pageProject = {
             $project: {
                 _id: 1, scanned_at: 1, source: 1, ip: 1, location: 1,
@@ -636,15 +644,14 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         };
         const pipeline: any[] = [
             { $match: match },
-            { $sort: { scanned_at: -1 } },
-            ...(joinFirst ? joinStages : []),
             ...filterStages,
+            { $sort: { scanned_at: -1 } },
             {
                 $facet: {
                     data: [
                         { $skip: (pageNum - 1) * limitNum },
                         { $limit: limitNum },
-                        ...(joinFirst ? [] : joinStages),
+                        ...joinStages,
                         pageProject
                     ],
                     total: [{ $count: 'count' }]
@@ -767,7 +774,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 ...scanScopeStage,
                 { $match: { 'location.country': { $nin: [null, ''] } } },
                 { $group: { _id: '$location.country', count: { $sum: 1 } } },
-                { $sort: { count: -1 } }
+                { $sort: { count: -1, _id: 1 } }
             ]),
             ScanRecord.aggregate([
                 ...scanScopeStage,
@@ -826,14 +833,17 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
         const companyIds = Array.from(new Set(productDocs.map((p: any) => p.company_id).filter(Boolean).map(String)));
         const companyDocs = companyIds.length ? await Company.find({ _id: { $in: companyIds } }).select('name').lean() : [];
         const companyNameById = new Map<string, any>(companyDocs.map((c: any) => [String(c._id), c.name]));
-        const byCount = (a: any, b: any) => b.count - a.count;
+        // Equal counts in a fixed order (by name), so the lists don't
+        // reshuffle between loads as they used to.
+        const byCount = (a: any, b: any) => b.count - a.count || String(a.name ?? '').localeCompare(String(b.name ?? ''));
         const categoryOf = (p: any) => (p.itemCategory == null ? 'others' : p.itemCategory);
         const hasSku = (p: any) => p && p.skuStyleNumber != null && p.skuStyleNumber !== '';
         // Scans of products that exist (the old pipelines' $unwind dropped the rest).
         const scannedProducts = byProductAgg.filter((r: any) => productById.has(String(r._id)));
 
-        const topProductsAgg = [...byProductAgg].sort(byCount).slice(0, 6)
-            .map((r: any) => ({ _id: r._id, count: r.count, name: productById.get(String(r._id))?.name ?? 'Unknown' }));
+        const topProductsAgg = byProductAgg
+            .map((r: any) => ({ _id: r._id, count: r.count, name: productById.get(String(r._id))?.name ?? 'Unknown' }))
+            .sort(byCount).slice(0, 6);
         const brandCounts = new Map<string, any>();
         scannedProducts.forEach((r: any) => {
             const cid = productById.get(String(r._id)).company_id;
@@ -842,8 +852,9 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             row.count += r.count;
             brandCounts.set(key, row);
         });
-        const topBrandsAgg = [...brandCounts.values()].sort(byCount).slice(0, 6)
-            .map((r: any) => ({ _id: r._id, count: r.count, name: companyNameById.get(String(r._id)) ?? 'Unknown' }));
+        const topBrandsAgg = [...brandCounts.values()]
+            .map((r: any) => ({ _id: r._id, count: r.count, name: companyNameById.get(String(r._id)) ?? 'Unknown' }))
+            .sort(byCount).slice(0, 6);
         const categoryAgg: any[] = [];
         {
             const m = new Map<string, number>();
@@ -866,7 +877,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 countries: r.countries,
                 ips: r.ips
             };
-        }).sort((a: any, b: any) => b.totalScanned - a.totalScanned).slice(0, 25);
+        }).sort((a: any, b: any) => b.totalScanned - a.totalScanned || String(a.productName ?? '').localeCompare(String(b.productName ?? ''))).slice(0, 25);
 
         // Percent grown since 30 days ago — null when there's nothing to
         // compare against yet (so the UI can show e.g. "New" instead of a
