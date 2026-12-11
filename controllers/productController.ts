@@ -360,7 +360,7 @@ const productForRemoval = async (req: any, next: any) => {
     return product;
 };
 
-// GET /product/:id/removal-summary — what removing it would delete, so the
+// POST /product/:id/removal-summary (POST: GET /product/:a/:b is the public product page) — what removing it would delete, so the
 // confirm popup can say it plainly.
 exports.removalSummary = async (req: any, res: any, next: any) => {
     try {
