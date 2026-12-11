@@ -18,7 +18,8 @@ router.post('/', ProductController.addProduct);
 router.post('/:id/mint', ProductController.mint);
 router.put('/:id', ProductController.updateProduct);
 router.post('/:id/print', ProductController.printQRCodes);
-router.delete('/:id', ProductController.deleteProduct);
+router.get('/:id/removal-summary', protect, restrictTo('Company', 'Employee'), ProductController.removalSummary);
+router.delete('/:id', protect, restrictTo('Company', 'Employee'), ProductController.deleteProduct);
 router.get('/transactions/:id/:token_id',ProductController.getTransaction);
 
 

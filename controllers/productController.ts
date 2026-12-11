@@ -321,34 +321,115 @@ exports.updateProduct = async(req: any, res: any, next: any) => {
     }
 };
 
-exports.deleteProduct = async(req: any, res: any, next: any) => {
+// ── Removing a product (client 2026-12-11) ────────────────────────────────
+// A product with codes can be removed too: after the admin confirms, the
+// product goes for good together with its codes and every record tied to
+// it (scans, owners, transfers, likes, carts, service requests, shipments,
+// notifications). The staff audit log is NOT touched: it is a hash chain
+// and deleting entries would break it.
+const removalModels = () => ({
+    SecurityQRCode: require('../models/securityQRCodeModel'),
+    PMC: require('../models/pmcModel'),
+    PmcIdentifier: require('../models/pmcIdentifierModel'),
+    ProductIdentifier: require('../models/productIdentifierModel'),
+    CaptureRecord: require('../models/captureRecordModel'),
+    OwnershipTransfer: require('../models/ownershipTransferModel'),
+    AlbumItem: require('../models/albumItemModel'),
+    CartItem: require('../models/cartItemModel'),
+    ProductReaction: require('../models/productReactionModel'),
+    PurchaseHistory: require('../models/purchaseHistoryModel'),
+    CircularRequest: require('../models/circularRequestModel'),
+    ShipmentManifest: require('../models/shipmentManifestModel'),
+    InspectionRecord: require('../models/inspectionRecordModel'),
+    Notification: require('../models/notificationModel'),
+    RecommendationCache: require('../models/recommendationCacheModel'),
+});
+
+// The product, if the signed-in company account / Supervisor may remove it.
+const productForRemoval = async (req: any, next: any) => {
+    const scope = await resolveCompanyScope(req);
+    if (!scope.allowed || !scope.canWrite) {
+        next(new AppError(403, 'fail', 'You do not have permission to remove products.'));
+        return null;
+    }
+    const product = await Product.findById(req.params.id).select('name company_id');
+    if (!product || (scope.companyId && String(product.company_id) !== String(scope.companyId))) {
+        next(new AppError(404, 'fail', 'This product could not be found.'));
+        return null;
+    }
+    return product;
+};
+
+// GET /product/:id/removal-summary — what removing it would delete, so the
+// confirm popup can say it plainly.
+exports.removalSummary = async (req: any, res: any, next: any) => {
     try {
-        const product = await Product.findById(req.params.id);
-
-        if (!product) {
-            return next(new AppError(404, 'fail', 'No product found with that id'), req, res, next);
-        }
-
-        if (product.total_minted_amount > 0) {
-            return next(new AppError(404, 'fail', "Can't remove this product. You already minted."), req, res, next);
-        }
-
-        const doc = await Product.findByIdAndUpdate(req.params.id, { is_deleted: true }, {
-            new: true,
-            runValidators: true
-        });
-
-        if (!doc) {
-            return next(new AppError(404, 'fail', 'No document found with that id'), req, res, next);
-        }
-
+        const product = await productForRemoval(req, next);
+        if (!product) return;
+        const M = removalModels();
+        const id = product._id;
+        const idStr = String(id);
+        const [codes, securityCodes, tags, scans, staffScans, owners, transfers, consumerSaves, serviceRequests, shipments] = await Promise.all([
+            QRcode.countDocuments({ product_id: id }),
+            M.SecurityQRCode.countDocuments({ product_id: id }),
+            M.ProductIdentifier.countDocuments({ product_id: id }),
+            ScanRecord.countDocuments({ product_id: id }),
+            M.CaptureRecord.countDocuments({ productId: idStr }),
+            ProductHolding.countDocuments({ product_id: id }),
+            M.OwnershipTransfer.countDocuments({ product_id: id }),
+            Promise.all([M.AlbumItem, M.CartItem, M.ProductReaction, M.PurchaseHistory].map((m: any) => m.countDocuments({ product_id: id })))
+                .then((n: number[]) => n.reduce((a, b) => a + b, 0)),
+            M.CircularRequest.countDocuments({ product_id: id }),
+            M.ShipmentManifest.countDocuments({ product_id: id }),
+        ]);
         res.status(200).json({
             status: 'success',
-            data: {
-                doc
-            }
+            data: { name: product.name, codes, securityCodes, tags, scans: scans + staffScans, owners, transfers, consumerSaves, serviceRequests, shipments },
         });
+    } catch (error) {
+        next(error);
+    }
+};
 
+exports.deleteProduct = async(req: any, res: any, next: any) => {
+    try {
+        const product = await productForRemoval(req, next);
+        if (!product) return;
+        const M = removalModels();
+        const id = product._id;
+        const idStr = String(id);
+        const byProduct = { product_id: id };
+
+        const pmcIds = await M.PMC.find(byProduct).distinct('_id');
+        const manifestIds = await M.ShipmentManifest.find(byProduct).distinct('_id');
+        const results = await Promise.all([
+            QRcode.deleteMany(byProduct),
+            M.SecurityQRCode.deleteMany(byProduct),
+            serialModal.deleteMany(byProduct),
+            pmcIds.length ? M.PmcIdentifier.deleteMany({ pmc_id: { $in: pmcIds } }) : null,
+            M.PMC.deleteMany(byProduct),
+            M.ProductIdentifier.deleteMany(byProduct),
+            ScanRecord.deleteMany(byProduct),
+            M.CaptureRecord.deleteMany({ productId: idStr }),
+            ProductHolding.deleteMany(byProduct),
+            M.OwnershipTransfer.deleteMany(byProduct),
+            M.AlbumItem.deleteMany(byProduct),
+            M.CartItem.deleteMany(byProduct),
+            M.ProductReaction.deleteMany(byProduct),
+            M.PurchaseHistory.deleteMany(byProduct),
+            M.CircularRequest.deleteMany(byProduct),
+            manifestIds.length ? M.InspectionRecord.deleteMany({ manifest_id: { $in: manifestIds } }) : null,
+            M.ShipmentManifest.deleteMany(byProduct),
+            M.Notification.deleteMany({ 'data.productId': { $in: [idStr, id] } }),
+            M.RecommendationCache.deleteMany({ ids: idStr }),
+            // Parts of this product stay, no longer tied to it.
+            Product.updateMany({ parent: id }, { $unset: { parent: 1, parentCount: 1 } }),
+        ]);
+        await Product.deleteOne({ _id: id });
+
+        const removed = results.reduce((n: number, r: any) => n + (r?.deletedCount || 0), 0);
+        console.log(`[product] removed ${idStr} "${product.name}" with ${removed} related records`);
+        res.status(200).json({ status: 'success', data: { _id: id, removedRecords: removed } });
     } catch (error) {
         next(error);
     }
