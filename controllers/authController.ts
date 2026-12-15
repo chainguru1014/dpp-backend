@@ -47,6 +47,11 @@ const normalizeUsername = (value: any) => (typeof value === 'string' ? value.tri
 // in an environment's .env. Remove/unset TEST_OTP_CODE before any real
 // production deployment — this bypasses login verification entirely.
 const TEST_OTP_CODE = process.env.TEST_OTP_CODE || '';
+// Since the App Store release (2026-12-15) the test code works only for the
+// emails listed in TEST_OTP_EMAILS (comma separated: test and App Review
+// accounts), never for real people's accounts.
+const TEST_OTP_EMAILS = String(process.env.TEST_OTP_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+const testCodeAllowed = (email: string, code: string) => !!TEST_OTP_CODE && code === TEST_OTP_CODE && TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase());
 
 /** Shared response envelope for google/apple/otpVerify — mirrors the shape
  * the legacy /user/google-login endpoint returned, plus an actorKind field. */
@@ -436,7 +441,7 @@ exports.otpVerify = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'Code expired. Request a new one.' });
         }
 
-        const isTestCode = !!TEST_OTP_CODE && code === TEST_OTP_CODE;
+        const isTestCode = testCodeAllowed(email, code);
         if (owner.otpCode !== code && !isTestCode) {
             owner.otpAttempts = (owner.otpAttempts || 0) + 1;
             if (owner.otpAttempts >= 5) {
@@ -1140,6 +1145,70 @@ exports.previewLogin = async (req: any, res: any, next: any) => {
             actorKind,
             message: 'Login successful'
         });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// DELETE /auth/account — the signed-in shopper or staff member deletes their
+// own account (App Store guideline 5.1.1(v): an app that lets people create
+// an account must let them delete it in the app). Personal data is removed;
+// records a business keeps about its own products (anonymous scans, supply
+// chain captures, transfers) stay without the person in them, as the privacy
+// policy says.
+exports.deleteAccount = async (req: any, res: any, next: any) => {
+    try {
+        const kind = req.user?.actorKind;
+        const id = req.user?.id;
+        if (!id || (kind !== 'User' && kind !== 'Employee')) {
+            return res.status(403).json({ status: 'fail', code: 'notDeletable', message: 'This account cannot be deleted in the app.' });
+        }
+        const oid = new mongoose.Types.ObjectId(String(id));
+        const fs = require('fs');
+        const path = require('path');
+        const removeUpload = (name: any) => {
+            const base = path.basename(String(name || ''));
+            if (!base) return;
+            fs.promises.unlink(path.join(__dirname, '../uploads', base)).catch(() => {});
+        };
+        const AppDevice = require('../models/appDeviceModel');
+        await AppDevice.updateMany({ 'actors.actorId': oid }, { $pull: { actors: { actorId: oid } } }).catch(() => {});
+        await AppDevice.updateMany({ lastActorId: oid }, { $unset: { lastActorId: '', lastActorKind: '' } }).catch(() => {});
+
+        if (kind === 'Employee') {
+            const employee = await Employee.findById(oid);
+            if (!employee) return res.status(404).json({ status: 'fail', message: 'Account not found.' });
+            if (employee.email) await StaffSignup.deleteMany({ email: String(employee.email).toLowerCase() });
+            removeUpload(employee.avatar);
+            // Capture records and the audit log belong to the company; they
+            // keep the bare id, which no longer leads to a person.
+            await Employee.deleteOne({ _id: oid });
+            return res.status(200).json({ status: 'success', message: 'Account deleted' });
+        }
+
+        const user = await User.findById(oid);
+        if (!user) return res.status(404).json({ status: 'fail', message: 'Account not found.' });
+        const email = String(user.email || '').toLowerCase();
+        const byUser = { user_id: oid };
+        const models = ['albumItemModel', 'cartItemModel', 'followedBrandModel', 'productReactionModel', 'purchaseHistoryModel', 'circularRequestModel'];
+        for (const m of models) await require(`../models/${m}`).deleteMany(byUser);
+        await require('../models/recommendationCacheModel').deleteMany({ userId: String(oid) });
+        await require('../models/notificationModel').deleteMany({ 'recipient.kind': 'User', 'recipient.id': oid });
+        await require('../models/productHoldingModel').deleteMany({ 'owner.kind': 'User', 'owner.id': oid });
+        // Scans stay for the brands' counts, without who scanned or from where exactly.
+        await require('../models/scanRecordModel').updateMany(byUser, { $unset: { user_id: '', ip: '' }, $set: { 'location.latitude': null, 'location.longitude': null, 'location.city': '' } });
+        // Transfers stay for the products' ownership history, without the name and email.
+        const OwnershipTransfer = require('../models/ownershipTransferModel');
+        for (const side of ['from_owner', 'to_owner']) {
+            await OwnershipTransfer.updateMany({ [`${side}.kind`]: 'User', [`${side}.id`]: oid }, { $set: { [`${side}.name`]: '', [`${side}.email`]: '' } }).catch(() => {});
+        }
+        if (email) {
+            await ConsumerSignup.deleteMany({ email });
+            await OwnershipTransfer.updateMany({ 'to_owner.email': email }, { $set: { 'to_owner.email': '', 'to_owner.name': '' } }).catch(() => {});
+        }
+        removeUpload(user.avatar);
+        await User.deleteOne({ _id: oid });
+        return res.status(200).json({ status: 'success', message: 'Account deleted' });
     } catch (error) {
         next(error);
     }

@@ -8,6 +8,8 @@ const { hashPassword, passwordProblem } = require('../utils/password');
 // See the matching constant/comment in authController.ts — same testing-only
 // master OTP code, opt-in via env, shared across both auth paths.
 const TEST_OTP_CODE = process.env.TEST_OTP_CODE || '';
+// Only for the emails in TEST_OTP_EMAILS (see authController).
+const TEST_OTP_EMAILS = String(process.env.TEST_OTP_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 const buildEmployeeResponse = (employee: any) => ({
     _id: employee._id,
@@ -190,7 +192,7 @@ exports.otpVerify = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'Code expired. Request a new one.' });
         }
 
-        const isTestCode = !!TEST_OTP_CODE && code === TEST_OTP_CODE;
+        const isTestCode = !!TEST_OTP_CODE && code === TEST_OTP_CODE && TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase());
         if (employee.otpCode !== code && !isTestCode) {
             employee.otpAttempts = (employee.otpAttempts || 0) + 1;
             if (employee.otpAttempts >= 5) {

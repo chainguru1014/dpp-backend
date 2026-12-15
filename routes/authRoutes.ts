@@ -48,5 +48,7 @@ router.post('/device', protect, AuthController.registerDevice);
 router.post('/profile/complete', protect, AuthController.completeProfile);
 router.post('/device-token', protect, AuthController.registerDeviceToken);
 router.post('/ai-concierge-consent', protect, AuthController.aiConciergeConsent);
+// The signed-in shopper or staff member deletes their own account (App Store 5.1.1(v)).
+router.delete('/account', protect, AuthController.deleteAccount);
 
 module.exports = router;
