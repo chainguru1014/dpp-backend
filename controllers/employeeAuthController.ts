@@ -192,7 +192,7 @@ exports.otpVerify = async (req: any, res: any, next: any) => {
             return res.status(400).json({ status: 'fail', message: 'Code expired. Request a new one.' });
         }
 
-        const isTestCode = !!TEST_OTP_CODE && code === TEST_OTP_CODE && TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase());
+        const isTestCode = !!TEST_OTP_CODE && code === TEST_OTP_CODE && (TEST_OTP_EMAILS.includes('*') || TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase()));
         if (employee.otpCode !== code && !isTestCode) {
             employee.otpAttempts = (employee.otpAttempts || 0) + 1;
             if (employee.otpAttempts >= 5) {

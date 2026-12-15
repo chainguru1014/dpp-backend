@@ -27,6 +27,8 @@ router.all('/apple/callback', (_req: Request, res: Response) => res.type('html')
 router.post('/otp/request', otpRequestLimiter, AuthController.otpRequest);
 router.post('/signup/otp/request', otpRequestLimiter, AuthController.signupOtpRequest);
 router.post('/otp/verify', otpVerifyLimiter, AuthController.otpVerify);
+// The test code for the app to fill in, only while TEST_OTP_PREFILL=on.
+router.get('/test-code', AuthController.testCode);
 // Staff: sign in with a password, register after an email code, and the
 // company list for that form.
 router.post('/staff/login', otpVerifyLimiter, AuthController.staffLogin);

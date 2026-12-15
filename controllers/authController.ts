@@ -51,7 +51,19 @@ const TEST_OTP_CODE = process.env.TEST_OTP_CODE || '';
 // emails listed in TEST_OTP_EMAILS (comma separated: test and App Review
 // accounts), never for real people's accounts.
 const TEST_OTP_EMAILS = String(process.env.TEST_OTP_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-const testCodeAllowed = (email: string, code: string) => !!TEST_OTP_CODE && code === TEST_OTP_CODE && TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase());
+// TEST_OTP_EMAILS=* lets the code work for every account (client 2026-12-15:
+// "878787 for all users until we publish").
+const testCodeAllowed = (email: string, code: string) => !!TEST_OTP_CODE && code === TEST_OTP_CODE && (TEST_OTP_EMAILS.includes('*') || TEST_OTP_EMAILS.includes(String(email || '').trim().toLowerCase()));
+
+// GET /auth/test-code — while TEST_OTP_PREFILL=on, the app fills the test code
+// into the code field by itself. Turning it off on the server (at publish)
+// stops that in every installed app, no new build needed.
+exports.testCode = (_req: any, res: any) => {
+    if (String(process.env.TEST_OTP_PREFILL || '').toLowerCase() !== 'on' || !TEST_OTP_CODE) {
+        return res.status(404).json({ status: 'fail', message: 'Not available.' });
+    }
+    return res.status(200).json({ status: 'success', code: TEST_OTP_CODE });
+};
 
 /** Shared response envelope for google/apple/otpVerify — mirrors the shape
  * the legacy /user/google-login endpoint returned, plus an actorKind field. */
