@@ -762,6 +762,15 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             ScanRecord.distinct('pmc_code', { pmc_code: { $nin: [null, ''] }, ...pFilter })
         ]);
 
+        // Codes made for the products in scope (admin Home, client
+        // 2026-12-16): all of them, and those made in the last 30 days (a
+        // code's id holds the time it was made).
+        const codeScope = { product_id: { $in: (ownerScope ? ownerScope.ids : liveIds).filter((id: any) => liveSet.has(String(id))) } };
+        const [totalCodes, codesLast30] = await Promise.all([
+            QRcode.countDocuments(codeScope),
+            QRcode.countDocuments({ ...codeScope, _id: { $gte: mongoose.Types.ObjectId.createFromTime(Math.floor((Date.now() - 30 * 86400000) / 1000)) } }),
+        ]);
+
         // --- Traceability Overview dashboard additions ---
         // Speed (2026-12-11): scans are grouped by product once and joined to
         // the products in memory, instead of a product $lookup per scan in
@@ -974,6 +983,8 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                     users: totalUsers,
                     companies: totalCompanies,
                     products: totalProducts,
+                    codes: totalCodes,
+                    codesLast30,
                     uniqueScanners: (uniqueScannerIds || []).filter(Boolean).length,
                     uniquePmcs: (uniquePmcCodes || []).filter(Boolean).length,
                     uniqueItems: uniqueItemsAgg[0]?.total || 0,
