@@ -18,9 +18,10 @@ const verifyPassword = (password: string, stored: string): boolean => {
     return known.length === test.length && crypto.timingSafeEqual(known, test);
 };
 
-// Password every working employee starts with (client 2026-12-15: all
-// working employees, current and new, use it; each can change it later in
-// Edit profile). Set only in the host's .env (DEFAULT_STAFF_PASSWORD), never
+// Password every working employee and Supervisor starts with (client
+// 2026-12-15, Supervisors too since 2026-12-16; each can change it later in
+// Edit profile, and the super admin or their Supervisor on the Employees
+// page). Set only in the host's .env (DEFAULT_STAFF_PASSWORD), never
 // in git; when unset, new staff get no password (email code only).
 const DEFAULT_STAFF_PASSWORD = process.env.DEFAULT_STAFF_PASSWORD || '';
 
@@ -32,4 +33,16 @@ const passwordProblem = (password: any): string => {
     return '';
 };
 
-module.exports = { hashPassword, verifyPassword, passwordProblem, DEFAULT_STAFF_PASSWORD };
+// A password the super admin or a Supervisor sets on the Employees page:
+// at least 8 characters (numbers only allowed, like the default 123456789).
+const adminPasswordProblem = (password: any): string => {
+    const p = String(password || '');
+    if (p.trim().length < 8) return 'The password needs at least 8 characters.';
+    if (p.length > 128) return 'The password can have at most 128 characters.';
+    return '';
+};
+
+// Whether a password is the shared starting one (shown on the Employees page).
+const isDefaultPassword = (password: any): boolean => !!DEFAULT_STAFF_PASSWORD && String(password) === DEFAULT_STAFF_PASSWORD;
+
+module.exports = { hashPassword, verifyPassword, passwordProblem, adminPasswordProblem, isDefaultPassword, DEFAULT_STAFF_PASSWORD };

@@ -15,7 +15,7 @@ const StaffSignup = require('../models/staffSignupModel');
 const ConsumerSignup = require('../models/consumerSignupModel');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
-const { hashPassword, verifyPassword, passwordProblem } = require('../utils/password');
+const { hashPassword, verifyPassword, passwordProblem, isDefaultPassword } = require('../utils/password');
 
 /**
  * Fire-and-forget "New sign-in" notification for a User actor. Best-effort —
@@ -1079,6 +1079,7 @@ exports.staffRegister = async (req: any, res: any, next: any) => {
             employeeType,
             isActive: true,
             passwordHash: hashPassword(password),
+            passwordIsDefault: isDefaultPassword(password),
             profileCompletedAt: new Date()
         });
         await StaffSignup.deleteOne({ email });

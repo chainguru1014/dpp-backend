@@ -14,6 +14,7 @@ const QRcode = require('../models/qrcodeModel');
 const mongoose = require("mongoose");
 const { normalizeDppTheme } = require("../utils/dppTheme");
 const { sendWelcomeEmail } = require('../utils/welcomeEmail');
+const { hashPassword, DEFAULT_STAFF_PASSWORD } = require('../utils/password');
 
 // Fixed set of process-step "type" categories — the mobile app translates
 // each key via i18n instead of displaying admin-entered free text, so the
@@ -66,15 +67,19 @@ const ensureDefaultSupervisor = async (company: any, rawEmailInput: any) => {
         isActive: true,
         terminalId: formatTerminalId(terminalSeq)
     };
+    // Supervisors start with the shared staff password too (2026-12-16);
+    // one they already have is kept.
+    const startPassword = DEFAULT_STAFF_PASSWORD && !(existing && (await Employee.exists({ _id: existing._id, passwordHash: { $nin: [null, ''] } })));
+    const withPassword = startPassword ? { ...fields, passwordHash: hashPassword(DEFAULT_STAFF_PASSWORD), passwordIsDefault: true } : fields;
     if (existing) {
-        existing.set(fields);
+        existing.set(withPassword);
         await existing.save();
     } else {
-        await Employee.create(fields);
+        await Employee.create(withPassword);
     }
     // Tell them they have an account and how to sign in. Not awaited: SMTP can
     // take minutes, and a failed email must not undo the account.
-    sendWelcomeEmail({ to: rawEmail, name: existing?.name, companyName: company.name, employeeType: 'supervisor' })
+    sendWelcomeEmail({ to: rawEmail, name: existing?.name, companyName: company.name, employeeType: 'supervisor', password: startPassword ? DEFAULT_STAFF_PASSWORD : undefined })
         .catch((err: any) => console.error('Welcome email failed:', err));
     return '';
 };

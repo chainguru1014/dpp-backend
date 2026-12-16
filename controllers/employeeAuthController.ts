@@ -3,7 +3,7 @@ const { signJwt } = require('../utils/authShared');
 const { normalizeEmail, emailDomain, hashEmail } = require('../utils/pii');
 const { generateOtp, sendOtpEmail, OTP_EXPIRY_MINUTES } = require('../utils/otp');
 const { appendAuditLog } = require('../utils/employeeAuditLog');
-const { hashPassword, passwordProblem } = require('../utils/password');
+const { hashPassword, passwordProblem, isDefaultPassword } = require('../utils/password');
 
 // See the matching constant/comment in authController.ts — same testing-only
 // master OTP code, opt-in via env, shared across both auth paths.
@@ -87,6 +87,7 @@ exports.updateMe = async (req: any, res: any, next: any) => {
             const problem = passwordProblem(req.body.password);
             if (problem) return res.status(400).json({ status: 'fail', field: 'password', message: problem });
             employee.passwordHash = hashPassword(req.body.password);
+            employee.passwordIsDefault = isDefaultPassword(req.body.password);
         }
         employee.profileCompletedAt = employee.profileCompletedAt || new Date();
         await employee.save();

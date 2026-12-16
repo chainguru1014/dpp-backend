@@ -6,7 +6,7 @@ const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { getNextSequence } = require('../models/counterModel');
 const { formatTerminalId } = require('../utils/idFormat');
 const { sendWelcomeEmail } = require('../utils/welcomeEmail');
-const { hashPassword, DEFAULT_STAFF_PASSWORD } = require('../utils/password');
+const { hashPassword, adminPasswordProblem, isDefaultPassword, DEFAULT_STAFF_PASSWORD } = require('../utils/password');
 
 const buildEmployeeResponse = (employee: any) => ({
     _id: employee._id,
@@ -26,7 +26,11 @@ const buildEmployeeResponse = (employee: any) => ({
         zebra: employee.rfidReaderIds?.zebra || ''
     },
     lastLoginAt: employee.lastLoginAt,
-    createdAt: employee.createdAt
+    createdAt: employee.createdAt,
+    // Never the password itself: whether there is one, and whether it is
+    // still the shared starting one (Employees page, 2026-12-16).
+    hasPassword: !!employee.passwordHash,
+    passwordIsDefault: !!employee.passwordHash && !!employee.passwordIsDefault
 });
 
 // Picks only the 3 known reader-brand keys out of a request body's
@@ -178,9 +182,11 @@ exports.invite = async (req: any, res: any, next: any) => {
                 isActive: true,
                 terminalId: formatTerminalId(terminalSeq),
                 rfidReaderIds: rfidReaderIds || undefined,
-                // Working employees sign in on the app with email + password:
-                // they start with the shared staff password (2026-12-15).
-                passwordHash: employeeType === 'working_employee' && DEFAULT_STAFF_PASSWORD ? hashPassword(DEFAULT_STAFF_PASSWORD) : undefined
+                // Staff sign in on the app with email + password: working
+                // employees and Supervisors start with the shared staff
+                // password (2026-12-15; Supervisors too since 2026-12-16).
+                passwordHash: DEFAULT_STAFF_PASSWORD ? hashPassword(DEFAULT_STAFF_PASSWORD) : undefined,
+                passwordIsDefault: !!DEFAULT_STAFF_PASSWORD
             });
         }
 
@@ -190,7 +196,7 @@ exports.invite = async (req: any, res: any, next: any) => {
         // in. Not awaited: SMTP can take minutes, and a failed email must not
         // undo the account.
         if (isNew) {
-            sendWelcomeEmail({ to: email, name: employee.name, companyName: company.name, employeeType, password: employeeType === 'working_employee' && DEFAULT_STAFF_PASSWORD ? DEFAULT_STAFF_PASSWORD : undefined })
+            sendWelcomeEmail({ to: email, name: employee.name, companyName: company.name, employeeType, password: DEFAULT_STAFF_PASSWORD || undefined })
                 .catch((err: any) => console.error('Welcome email failed:', err));
         }
 
@@ -226,6 +232,7 @@ exports.list = async (req: any, res: any, next: any) => {
             filter.employeeType = 'working_employee';
         }
         const employees = await Employee.find(filter)
+            .select('+passwordHash')
             .sort({ createdAt: -1 })
             .populate({ path: 'company_id', select: 'name' });
         return res.status(200).json({ status: 'success', data: employees.map(buildEmployeeResponse) });
@@ -238,7 +245,7 @@ exports.list = async (req: any, res: any, next: any) => {
 // Ownership-checked: a Company (unless "super") may only edit its own employees.
 exports.update = async (req: any, res: any, next: any) => {
     try {
-        const employee = await Employee.findById(req.params.id);
+        const employee = await Employee.findById(req.params.id).select('+passwordHash');
         if (!employee) {
             return next(new AppError(404, 'fail', 'Employee not found'));
         }
@@ -289,6 +296,14 @@ exports.update = async (req: any, res: any, next: any) => {
             employee.emailHash = newHash;
             employee.emailDomain = emailDomain(normalized);
         }
+        // A new password, set by the super admin or the Supervisor
+        // (Employees page, 2026-12-16).
+        if (req.body?.password !== undefined) {
+            const problem = adminPasswordProblem(req.body.password);
+            if (problem) return res.status(400).json({ status: 'fail', field: 'password', message: problem });
+            employee.passwordHash = hashPassword(String(req.body.password));
+            employee.passwordIsDefault = isDefaultPassword(req.body.password);
+        }
         if (isActive !== undefined) employee.isActive = !!isActive;
         if (employeeCode !== undefined) employee.employeeCode = employeeCode;
         if (name !== undefined) employee.name = name;
@@ -300,7 +315,7 @@ exports.update = async (req: any, res: any, next: any) => {
         }
         await employee.save();
 
-        await appendAuditLog(employee._id, 'updated', { role: employee.role, employeeType: employee.employeeType, isActive: employee.isActive, by: String(req.user.id) }, req.ip);
+        await appendAuditLog(employee._id, 'updated', { role: employee.role, employeeType: employee.employeeType, isActive: employee.isActive, ...(req.body?.password !== undefined ? { passwordChanged: true } : {}), by: String(req.user.id) }, req.ip);
 
         return res.status(200).json({ status: 'success', data: buildEmployeeResponse(employee) });
     } catch (error) {

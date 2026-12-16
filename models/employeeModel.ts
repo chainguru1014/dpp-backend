@@ -90,6 +90,12 @@ const employeeSchema = new mongoose.Schema({
         type: String,
         select: false
     },
+    // True while the password is the shared starting one (DEFAULT_STAFF_PASSWORD),
+    // so the Employees page can say "Default password" without the password.
+    passwordIsDefault: {
+        type: Boolean,
+        default: false
+    },
     otpExpiresAt: {
         type: Date
     },
