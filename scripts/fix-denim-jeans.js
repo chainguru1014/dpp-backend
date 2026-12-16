@@ -335,7 +335,7 @@ const EU_PLACES = [
         stepEntity: step.entity, stepType: step.type, refCode,
         rawValue: isRfid ? tagOfItem.get(item) : buildDigitalLinkUrl(gtin, String(item)),
         identifierType: isRfid ? 'rfid' : 'qr',
-        imagePath: isRfid || !image ? '' : `/files/${image}`,
+        imagePath: '', // no camera photo for demo records (client 2026-12-16)
         productId: PRODUCT_ID, qrcodeId: String(item), productImage: image,
         terminalId: emp.terminalId || '', workerLabel: emp.name,
         flagged: false, company_id: O(NEROVANTA), employee_id: emp._id,

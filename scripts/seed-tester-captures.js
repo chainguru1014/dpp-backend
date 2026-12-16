@@ -106,7 +106,9 @@ const pad = (n) => String(n).padStart(2, '0');
         refCode,
         rawValue,
         identifierType,
-        imagePath: identifierType === 'rfid' || !image ? '' : `/files/${image}`,
+        // No photo: nobody took one, and a catalogue photo here showed up in
+        // Work records as if the camera had (client 2026-12-16).
+        imagePath: '',
         productId: String(p._id),
         qrcodeId: identifierType === 'barcode' ? '' : qrcodeId,
         productImage: image,
