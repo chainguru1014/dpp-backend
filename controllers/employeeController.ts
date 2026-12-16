@@ -6,6 +6,7 @@ const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { getNextSequence } = require('../models/counterModel');
 const { formatTerminalId } = require('../utils/idFormat');
 const { sendWelcomeEmail } = require('../utils/welcomeEmail');
+const { hashPassword, DEFAULT_STAFF_PASSWORD } = require('../utils/password');
 
 const buildEmployeeResponse = (employee: any) => ({
     _id: employee._id,
@@ -176,7 +177,10 @@ exports.invite = async (req: any, res: any, next: any) => {
                 employeeType,
                 isActive: true,
                 terminalId: formatTerminalId(terminalSeq),
-                rfidReaderIds: rfidReaderIds || undefined
+                rfidReaderIds: rfidReaderIds || undefined,
+                // Working employees sign in on the app with email + password:
+                // they start with the shared staff password (2026-12-15).
+                passwordHash: employeeType === 'working_employee' && DEFAULT_STAFF_PASSWORD ? hashPassword(DEFAULT_STAFF_PASSWORD) : undefined
             });
         }
 
@@ -186,7 +190,7 @@ exports.invite = async (req: any, res: any, next: any) => {
         // in. Not awaited: SMTP can take minutes, and a failed email must not
         // undo the account.
         if (isNew) {
-            sendWelcomeEmail({ to: email, name: employee.name, companyName: company.name, employeeType })
+            sendWelcomeEmail({ to: email, name: employee.name, companyName: company.name, employeeType, password: employeeType === 'working_employee' && DEFAULT_STAFF_PASSWORD ? DEFAULT_STAFF_PASSWORD : undefined })
                 .catch((err: any) => console.error('Welcome email failed:', err));
         }
 

@@ -18,6 +18,12 @@ const verifyPassword = (password: string, stored: string): boolean => {
     return known.length === test.length && crypto.timingSafeEqual(known, test);
 };
 
+// Password every working employee starts with (client 2026-12-15: all
+// working employees, current and new, use it; each can change it later in
+// Edit profile). Set only in the host's .env (DEFAULT_STAFF_PASSWORD), never
+// in git; when unset, new staff get no password (email code only).
+const DEFAULT_STAFF_PASSWORD = process.env.DEFAULT_STAFF_PASSWORD || '';
+
 // At least 8 characters, with a letter and a digit.
 const passwordProblem = (password: any): string => {
     const p = String(password || '');
@@ -26,4 +32,4 @@ const passwordProblem = (password: any): string => {
     return '';
 };
 
-module.exports = { hashPassword, verifyPassword, passwordProblem };
+module.exports = { hashPassword, verifyPassword, passwordProblem, DEFAULT_STAFF_PASSWORD };

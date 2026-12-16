@@ -8,13 +8,15 @@ const escapeHtml = (value: any) => String(value ?? '')
 
 /**
  * Tells a newly added Supervisor or working employee that they have an
- * account, where to sign in and how (a code sent to this same address — there
- * is no password). Without this, someone added in the admin panel has no way
+ * account, where to sign in and how: a Supervisor gets a code sent to this
+ * address; a working employee signs in on the app with this email and the
+ * staff password (since 2026-12-15). Without this, someone added in the admin panel has no way
  * to know. Callers treat it as best-effort: a failed email must never undo
  * the account that was just created.
  */
-const sendWelcomeEmail = async ({ to, name, companyName, employeeType }: {
+const sendWelcomeEmail = async ({ to, name, companyName, employeeType, password }: {
     to: string;
+    password?: string;
     name?: string;
     companyName?: string;
     employeeType: 'supervisor' | 'working_employee';
@@ -31,7 +33,7 @@ const sendWelcomeEmail = async ({ to, name, companyName, employeeType }: {
            </ol>`
         : `<ol style="padding-left:20px;margin:12px 0">
              <li>Open the Yometel DPP app on your phone.</li>
-             <li>Sign in with this email address. We send you a 6-digit code; there is no password.</li>
+             <li>Tap Professional user, then sign in with this email address${password ? ` and the password <b>${escapeHtml(password)}</b>. You can change it later in Edit profile` : '. We send you a 6-digit code'}.</li>
              <li>Choose a work step and scan the product's label.</li>
            </ol>
            <p>You can also see your recorded work on the web with the button below.</p>`;
@@ -47,7 +49,7 @@ const sendWelcomeEmail = async ({ to, name, companyName, employeeType }: {
 
     const text = isSupervisor
         ? `An account has been created for you to manage ${companyName || 'your company'} on Yometel DPP. Sign in at ${ADMIN_PANEL_URL}/admin with this email address; we send you a 6-digit code, there is no password.`
-        : `You have been added to ${companyName || 'your company'} on Yometel DPP. Open the Yometel DPP app and sign in with this email address; we send you a 6-digit code, there is no password. On the web: ${ADMIN_PANEL_URL}/admin`;
+        : `You have been added to ${companyName || 'your company'} on Yometel DPP. Open the Yometel DPP app, tap Professional user and sign in with this email address${password ? ` and the password ${password} (you can change it later in Edit profile)` : '; we send you a 6-digit code'}. On the web: ${ADMIN_PANEL_URL}/admin`;
 
     await mailTransporter().sendMail({
         from: mailFrom(),
