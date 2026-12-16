@@ -509,7 +509,12 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
     try {
         const toEmail = String(req.body?.toEmail || '').trim();
         const subject = String(req.body?.subject || 'Brand information').trim();
-        const content = String(req.body?.content || '').trim();
+        const rawContent = String(req.body?.content || '').trim();
+        // Signed in only (routes): the email ends with who sent it (client 2026-12-16).
+        const { senderOf, senderLine } = require('../utils/emailSender');
+        const sender = await senderOf(req);
+        const signOff = senderLine(sender, req.body?.senderLabel);
+        const content = rawContent && signOff ? `${rawContent}\n\n${signOff}` : rawContent;
         const html = req.body?.html ? String(req.body.html) : '';
         const attachmentDataUrl = req.body?.attachmentDataUrl ? String(req.body.attachmentDataUrl) : '';
         // Only a bare upload file name (no paths) is accepted.
@@ -542,7 +547,9 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
             from: mailFrom(),
             to: toEmail,
             subject,
-            text: content
+            text: content,
+            // Replies go to the person who shared it.
+            ...(sender.email ? { replyTo: sender.email } : {})
         };
 
         // Optional inline QR image (data URL). Embed via CID so it renders in-body.
@@ -581,7 +588,8 @@ exports.sendBrandOrProductEmail = async (req: any, res: any, next: any) => {
             const body = [...parts.slice(0, at).map(para), img, ...parts.slice(at).map(para)].join('');
             mail.html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1d2733">${body}</div>`;
         } else if (html) {
-            mail.html = html;
+            const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            mail.html = signOff ? `${html}<p style="margin:14px 0 0">${esc(signOff)}</p>` : html;
         }
 
         await transporter.sendMail(mail);

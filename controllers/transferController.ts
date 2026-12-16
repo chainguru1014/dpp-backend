@@ -514,6 +514,10 @@ exports.shareEmail = async (req: any, res: any, next: any) => {
         }
 
         const url = `${webBaseUrl()}/transfer/${code}`;
+        const { senderOf, senderLine } = require('../utils/emailSender');
+        const sender = await senderOf(req);
+        const signOff = senderLine(sender, req.body?.senderLabel);
+        const escS = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const snap = transfer.productSnapshot || {};
         const buyer = transfer.to_owner || {};
 
@@ -536,14 +540,15 @@ exports.shareEmail = async (req: any, res: any, next: any) => {
             ${m ? '<p style="text-align:center;margin:18px 0"><img src="cid:transferqr" alt="Transfer QR code" style="width:200px;height:200px;border:1px solid #e7edf6;border-radius:12px;padding:8px;background:#fff"/></p>' : ''}
             ${ctaButton(url, 'Review &amp; confirm transfer')}
             <p style="color:#7a8aa3;font-size:13px;word-break:break-all">Or open this link: ${url}</p>
-            <p style="color:#7a8aa3;font-size:13px">If you did not expect this, you can ignore this email.</p>`;
+            <p style="color:#7a8aa3;font-size:13px">If you did not expect this, you can ignore this email.</p>
+            ${signOff ? `<p style="margin-top:14px">${escS(signOff)}</p>` : ''}`;
 
-        const text = `${buyer.name || 'A buyer'} would like to receive ownership of "${snap.name || 'a product'}". Review and confirm the transfer here: ${url}`;
+        const text = `${buyer.name || 'A buyer'} would like to receive ownership of "${snap.name || 'a product'}". Review and confirm the transfer here: ${url}${signOff ? `\n\n${signOff}` : ''}`;
 
         await mailTransporter().sendMail({
             from: mailFrom(),
             to: toEmail,
-            replyTo: process.env.SMTP_FROM || process.env.SMTP_USER || undefined,
+            replyTo: sender.email || process.env.SMTP_FROM || process.env.SMTP_USER || undefined,
             subject: 'Confirm product ownership transfer',
             text,
             html: emailLayout('Ownership transfer request', inner),

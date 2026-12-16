@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const TransferController = require('../controllers/transferController');
+const { protect } = require('../middleware/authMiddleware');
 
 // Static routes must come before the dynamic /:code route so they aren't swallowed.
 router.post('/initiate', TransferController.initiate);
-router.post('/share-email', TransferController.shareEmail);
+// Signed in only (client 2026-12-16): the email names its sender.
+router.post('/share-email', protect, TransferController.shareEmail);
 router.post('/owner-initiate', TransferController.ownerInitiate);
 router.get('/recipient', TransferController.recipient);
 router.get('/my-products', TransferController.myProducts);

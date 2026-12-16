@@ -41,6 +41,7 @@ router.post('/product-reaction', rewarm, EngagementController.setProductReaction
 router.get('/product-reaction', EngagementController.getProductReaction);
 router.get('/product-reactions', EngagementController.listProductReactions);
 
-router.post('/email/send', EngagementController.sendBrandOrProductEmail);
+// Signed in only (client 2026-12-16): the email names its sender.
+router.post('/email/send', protect, EngagementController.sendBrandOrProductEmail);
 
 module.exports = router;
