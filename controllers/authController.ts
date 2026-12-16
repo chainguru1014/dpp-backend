@@ -1127,6 +1127,16 @@ const PREVIEW_ACCOUNTS: Record<string, string> = {
     admin: 'koji.wada@yometel.com',
 };
 const PREVIEW_STAFF_ROLES = ['staff', 'employee', 'supervisor'];
+// Until release (client 2026-12-16): the staff sign-in form fills in the
+// company default staff password. Only while PREVIEW_AUTO_LOGIN=on; the
+// password itself lives only in the server's .env (DEFAULT_STAFF_PASSWORD).
+exports.previewStaffPassword = async (req: any, res: any) => {
+    const on = String(process.env.PREVIEW_AUTO_LOGIN || '').toLowerCase() === 'on';
+    const password = on ? String(process.env.DEFAULT_STAFF_PASSWORD || '') : '';
+    res.set('Cache-Control', 'no-store');
+    return res.status(200).json({ status: 'success', data: { password } });
+};
+
 exports.previewLogin = async (req: any, res: any, next: any) => {
     try {
         if (String(process.env.PREVIEW_AUTO_LOGIN || '').toLowerCase() !== 'on') {
