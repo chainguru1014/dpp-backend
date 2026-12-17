@@ -103,8 +103,10 @@ const drawScenes = async (p: any): Promise<Buffer[]> => {
 
 const ffmpegPath = () => process.env.FFMPEG_PATH || require('ffmpeg-static');
 const run = (args: string[]): Promise<void> => new Promise((resolve, reject) => {
-    execFile(ffmpegPath(), args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (err: any, _out: any, stderr: any) => (
+    const child = execFile(ffmpegPath(), args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (err: any, _out: any, stderr: any) => (
         err ? reject(new Error(`ffmpeg: ${String(stderr || err.message).slice(-300)}`)) : resolve()));
+    // After everything else on the server: the app's answers never wait for it.
+    try { os.setPriority(child.pid, 15); } catch { /* ended already, or not allowed */ }
 });
 
 const FPS = 30;
