@@ -9,8 +9,9 @@ export {};
 //  3. the scenes as a moving 720 x 1280 film (ffmpeg): slow camera moves and
 //     soft cuts. No sound.
 // One movie per product, kept and shared by everyone who saved it, so the
-// cost follows the catalogue and not the number of shoppers. One is made at
-// a time, at most PER_DAY a day.
+// cost follows the catalogue and not the number of shoppers. Made ahead, as
+// soon as a product is registered (makeAhead), so that it is there when
+// somebody saves the product. One is made at a time, at most PER_DAY a day.
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -24,7 +25,7 @@ const VERSION = 1;
 const UPLOADS = path.join(__dirname, '..', 'uploads');
 const REMOTE_FILES = process.env.REMOTE_FILES_BASE_URL || 'https://api.innosynch.com/files';
 const IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
-const PER_DAY = Math.max(0, parseInt(process.env.AI_MOVIES_PER_DAY || '', 10) || 20);
+const PER_DAY = Math.max(0, parseInt(process.env.AI_MOVIES_PER_DAY || '', 10) || 40);
 const MAX_ATTEMPTS = 3;
 const RETRY_AFTER_MS = 10 * 60 * 1000;
 // A movie "being made" for longer than this was cut off by a restart.
@@ -215,6 +216,31 @@ const moviesFor = async (products: any[]): Promise<{ product: any; status: 'read
     return out;
 };
 
+// ---- Made ahead (client 2026-12-17: "pre-generated movies should be enough
+// for any user's favourites") ----
+// Every few minutes the catalogue is compared with the movies there are, and
+// missing ones are started: a new product, however it was registered (the
+// admin site, an import), and one whose photos, name or colour changed. Only
+// where AI_MOVIES_AHEAD=on is set, i.e. on the live server.
+const AHEAD_EVERY_MS = 5 * 60 * 1000;
+// A product still being edited is left until its edits have settled.
+const SETTLED_MS = 3 * 60 * 1000;
+const makeAhead = async () => {
+    const products = await Product.find({ is_deleted: false }).sort({ createdAt: -1 }).select('name productType color images updatedAt').lean();
+    await moviesFor(products.filter((p: any) => Date.now() - new Date(p.updatedAt || 0).getTime() > SETTLED_MS));
+};
+let ahead = false;
+const startMakingAhead = async () => {
+    if (ahead) return; // the database connected again
+    if (String(process.env.AI_MOVIES_AHEAD || '').toLowerCase() !== 'on') return;
+    ahead = true;
+    // Cut off by the restart: made again.
+    await AiMovie.updateMany({ status: 'making' }, { $set: { status: 'queued' } }).catch(() => {});
+    const go = () => makeAhead().catch((e: any) => console.error('[ai-movie] ahead:', e?.message));
+    go();
+    setInterval(go, AHEAD_EVERY_MS);
+};
+
 /** A removed product's movie goes with it. */
 const removeMovie = async (productId: any) => {
     const d = await AiMovie.findOneAndDelete({ product_id: productId }).lean();
@@ -222,4 +248,4 @@ const removeMovie = async (productId: any) => {
     return { deletedCount: d ? 1 : 0 };
 };
 
-module.exports = { moviesFor, removeMovie, genderOf, film };
+module.exports = { moviesFor, startMakingAhead, removeMovie, genderOf, film };

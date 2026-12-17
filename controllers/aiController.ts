@@ -291,7 +291,7 @@ async function pickByWords(products: any[], words: string) {
             {
                 role: 'system',
                 content: 'A shopper of clothes, shoes and accessories says what they want, in any language. Judge every product in the numbered list: ' +
-                    'how well is it what they asked for, 0 (not at all) to 10 (exactly)? Kind of product, colour (cream, ivory and off-white count as white), material, ' +
+                    'how well is it what they asked for, 0 (not at all) to 10 (exactly)? A different kind of thing is 0 (they ask for a bag: a jacket is 0). Kind of product, colour (cream, ivory and off-white count as white), material, ' +
                     'occasion, season, style, gender and price must all agree with what they said; what they did not say does not matter. ' +
                     'General words such as "cloth" or "clothes" mean any garment. If their words mean nothing as a wish, every score is 0. ' +
                     'Reply with JSON {"scores":{"1":0,"2":7,...}} with every number of the list.',
@@ -385,7 +385,7 @@ function cacheKey(b: any) {
     return sha({ u: String(b?.user_id || ''), c: String(b?.currentProductId || ''), n: parseInt(b?.count, 10) || 8, o: String(b?.ownerId || ''), k: String(b?.ownerKind || ''), x: ex });
 }
 const sigOf = (inp: any) => sha({
-    v: 3,
+    v: 4,
     w: inp.words,
     p: inp.preferences,
     h: inp.history,

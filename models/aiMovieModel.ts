@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
-// The AI movie of one product (services/aiMovies): made once for a product
-// somebody has in their favourites, then shown to everyone who has it there.
+// The AI movie of one product (services/aiMovies): made once, when the
+// product is registered, then shown to everyone who saved the product.
 const aiMovieSchema = new mongoose.Schema({
     product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true, unique: true },
     // What it was made from (the photos, the name, the way movies are made):

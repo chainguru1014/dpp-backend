@@ -34,6 +34,8 @@ mongoose.connection.on('connected', () => {
     console.log('Connected to MongoDB');
     // Scan labels: first build now, then kept current (services/scanLabels).
     require('./services/scanLabels').start();
+    // AI movies of products that have none yet (services/aiMovies).
+    require('./services/aiMovies').startMakingAhead();
     // Companies registered before company types existed get the default type.
     // Only touches companies without a type, so it is safe on every start.
     const Company = require('./models/companyModel');
