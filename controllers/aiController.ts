@@ -282,7 +282,36 @@ async function inputsFor(reqBody: any) {
         return { products, words, prefs, count, history, preferences: preferences || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
 }
 
-async function rankWithAi(products: any[], prefs: any, count: number, words = false) {
+// Free words only ("something for a summer wedding"): every product judged
+// against them, one by one (asked for a list, the AI forgot some and added
+// liked ones). Nothing of the shopper's history goes in.
+async function pickByWords(products: any[], words: string) {
+        const lines = products.map((p: any, i: number) => `${i + 1}. ${[p.name, p.productType, p.itemCategory, p.color, p.detailFacts?.material, p.price ? `€${p.price}` : ''].filter(Boolean).join(' | ')}`);
+        const raw = await callOpenAI([
+            {
+                role: 'system',
+                content: 'A shopper of clothes, shoes and accessories says what they want, in any language. Judge every product in the numbered list: ' +
+                    'how well is it what they asked for, 0 (not at all) to 10 (exactly)? Kind of product, colour (cream, ivory and off-white count as white), material, ' +
+                    'occasion, season, style, gender and price must all agree with what they said; what they did not say does not matter. ' +
+                    'General words such as "cloth" or "clothes" mean any garment. If their words mean nothing as a wish, every score is 0. ' +
+                    'Reply with JSON {"scores":{"1":0,"2":7,...}} with every number of the list.',
+            },
+            { role: 'user', content: `They want: ${words}
+
+Products:
+${lines.join('\n')}` },
+        ], { json: true, max_tokens: 200 + products.length * 8, temperature: 0 });
+        let scores: any = {};
+        try { scores = JSON.parse(raw).scores || {}; } catch (e) { scores = {}; }
+        const ids = products
+            .map((p: any, i: number) => ({ id: String(p._id), n: Number(scores[String(i + 1)]) || 0 }))
+            .filter((x: any) => x.n >= 7)
+            .sort((a: any, b: any) => b.n - a.n)
+            .map((x: any) => x.id);
+        return { ids, reasons: {} };
+}
+
+async function rankWithAi(products: any[], prefs: any, count: number) {
         const catalogue = products.map((p: any) => ({
             id: String(p._id),
             name: p.name || '',
@@ -300,10 +329,7 @@ async function rankWithAi(products: any[], prefs: any, count: number, words = fa
                 'You are a merchandising assistant. Given a product catalogue (JSON) and optional shopper ' +
                 'preferences, choose and rank the best products to recommend. Respond ONLY as JSON: ' +
                 '{"ranked":[{"id":"<id>","reason":"<short reason>"}]}. ' +
-                (words
-                    ? '"inTheirWords" is what the shopper asked for. Return ONLY the products that clearly are what they asked for, ' +
-                      'the most relevant first. Leave out everything else, even when only one or no product is left ({"ranked":[]}). '
-                    : `Rank up to ${count} items (all of them when the catalogue has fewer), the most relevant first. `) +
+                `Rank up to ${count} items (all of them when the catalogue has fewer), the most relevant first. ` +
                 'Analyse the shopper history: "current" is the product they are looking at now, "liked" and "inCart" show what they want, ' +
                 '"scanned" what interested them, "disliked" what to steer away from. Favour products similar in type, style and brand ' +
                 'to current, liked and inCart; avoid ones like disliked. Each reason: one short sentence to the shopper.',
@@ -359,7 +385,7 @@ function cacheKey(b: any) {
     return sha({ u: String(b?.user_id || ''), c: String(b?.currentProductId || ''), n: parseInt(b?.count, 10) || 8, o: String(b?.ownerId || ''), k: String(b?.ownerKind || ''), x: ex });
 }
 const sigOf = (inp: any) => sha({
-    v: 2,
+    v: 3,
     w: inp.words,
     p: inp.preferences,
     h: inp.history,
@@ -369,7 +395,9 @@ const refreshing = new Set<string>();
 async function computeAndStore(reqBody: any, inp?: any) {
     const input = inp || await inputsFor(reqBody);
     if (!input.products.length) return { input, ids: [], reasons: {} };
-    const { ids, reasons } = await rankWithAi(input.products, input.prefs, input.count, input.words);
+    const { ids, reasons } = input.words
+        ? await pickByWords(input.products, String(input.preferences?.inTheirWords || '').slice(0, 300))
+        : await rankWithAi(input.products, input.prefs, input.count);
     await RecommendationCache.updateOne(
         { key: input.key },
         { $set: { userId: input.userId, sig: sigOf(input), prefsSig: sha(input.preferences), ids, reasons, body: reqBody } },
