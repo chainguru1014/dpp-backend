@@ -265,11 +265,11 @@ exports.getAlbumStatus = async (req: any, res: any, next: any) => {
         const mongoose = require('mongoose');
         const userId = toObjectIdIfValid(mongoose, req.query?.user_id);
         const productId = toObjectIdIfValid(mongoose, req.query?.product_id);
-        const tokenId = req.query?.token_id != null ? Number(req.query.token_id) : null;
         if (!userId || !productId) {
             return res.status(400).json({ status: 'fail', message: 'user_id and product_id are required' });
         }
-        const doc = await AlbumItem.findOne({ user_id: userId, product_id: productId, token_id: tokenId });
+        // One heart per product, whatever item it was saved with (as removeAlbumItem).
+        const doc = await AlbumItem.findOne({ user_id: userId, product_id: productId }).select('_id').lean();
         return res.status(200).json({ status: 'success', added: !!doc });
     } catch (error) {
         next(error);
@@ -626,11 +626,13 @@ const cartKey = (req: any, source: any) => {
 // GET /engagement/cart/status?product_id=&token_id=
 exports.getCartStatus = async (req: any, res: any, next: any) => {
     try {
-        const { userId, productId, tokenId } = cartKey(req, req.query);
+        const { userId, productId } = cartKey(req, req.query);
         if (!userId || !productId) {
             return res.status(400).json({ status: 'fail', message: 'product_id is required' });
         }
-        const doc = await CartItem.findOne({ user_id: userId, product_id: productId, token_id: tokenId });
+        // The cart shows one line per product: in it with any item number
+        // counts (client 2026-12-17).
+        const doc = await CartItem.findOne({ user_id: userId, product_id: productId }).select('_id').lean();
         return res.status(200).json({ status: 'success', added: !!doc });
     } catch (error) {
         next(error);
@@ -659,11 +661,12 @@ exports.addCartItem = async (req: any, res: any, next: any) => {
 // DELETE /engagement/cart { product_id, token_id }
 exports.removeCartItem = async (req: any, res: any, next: any) => {
     try {
-        const { userId, productId, tokenId } = cartKey(req, req.body);
+        const { userId, productId } = cartKey(req, req.body);
         if (!userId || !productId) {
             return res.status(400).json({ status: 'fail', message: 'product_id is required' });
         }
-        await CartItem.findOneAndDelete({ user_id: userId, product_id: productId, token_id: tokenId });
+        // The whole line, as it is shown (see getCartStatus).
+        await CartItem.deleteMany({ user_id: userId, product_id: productId });
         pushCartCountSoon(userId);
         return res.status(200).json({ status: 'success', added: false });
     } catch (error) {
