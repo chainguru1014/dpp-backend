@@ -5,7 +5,7 @@ const ScanRecord = require('../models/scanRecordModel');
 const ProductReaction = require('../models/productReactionModel');
 const CartItem = require('../models/cartItemModel');
 const AlbumItem = require('../models/albumItemModel');
-const { moviesFor } = require('../services/aiMovies');
+const { moviesFor, readyMovies } = require('../services/aiMovies');
 const { hasPreferences, matchingPreferences, matchingLikes } = require('../services/matchProducts');
 
 // What a shopper has done, read from the database, for the AI to analyse:
@@ -491,6 +491,13 @@ async function followingFavorites(reqBody: any) {
     };
 }
 
+// Each pick with its AI movie, when it has one (client 2026-12-17: the
+// Recommendations page shows the movies, not the product photos).
+async function withMovies(data: any[]) {
+    const movies = await readyMovies(data.map((p: any) => p._id)).catch((e: any) => { console.error('AI movies:', e?.message); return new Map(); });
+    return data.map((p: any) => (movies.has(String(p._id)) ? { ...p, aiMovie: movies.get(String(p._id)) } : p));
+}
+
 exports.recommendations = async (req: any, res: any) => {
     try {
         const reqBody = req.body || {};
@@ -501,16 +508,16 @@ exports.recommendations = async (req: any, res: any) => {
         if (!input.products.length) return res.json({ status: 'success', data: [] });
         const kept = await RecommendationCache.findOne({ key: input.key }).lean().catch(() => null);
         if (kept && kept.sig === sigOf(input)) {
-            return res.json({ status: 'success', cached: true, data: picksFrom(input, kept.ids || [], kept.reasons || {}) });
+            return res.json({ status: 'success', cached: true, data: await withMovies(picksFrom(input, kept.ids || [], kept.reasons || {})) });
         }
         // Only free words ("something for a summer wedding"): just the AI can
         // tell what fits, so its answer is waited for, once.
         if (input.words) {
             const now = await computeAndStore(reqBody, input).catch(() => null);
-            return res.json({ status: 'success', data: now ? picksFrom(input, now.ids, now.reasons) : [] });
+            return res.json({ status: 'success', data: now ? await withMovies(picksFrom(input, now.ids, now.reasons)) : [] });
         }
         if (kept && kept.prefsSig === sha(input.preferences)) {
-            res.json({ status: 'success', cached: true, data: picksFrom(input, kept.ids || [], kept.reasons || {}) });
+            res.json({ status: 'success', cached: true, data: await withMovies(picksFrom(input, kept.ids || [], kept.reasons || {})) });
             refreshInBackground(reqBody, input.key);
             return undefined;
         }
@@ -518,7 +525,7 @@ exports.recommendations = async (req: any, res: any) => {
         // a quick ranking now, the AI's in the background for next time
         // (client 2026-11-30: never wait for the AI).
         refreshInBackground(reqBody, input.key);
-        return res.json({ status: 'success', quick: true, data: picksFrom(input, quickRank(input), {}) });
+        return res.json({ status: 'success', quick: true, data: await withMovies(picksFrom(input, quickRank(input), {})) });
     } catch (err: any) {
         return res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
     }

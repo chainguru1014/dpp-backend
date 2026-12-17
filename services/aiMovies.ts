@@ -216,6 +216,13 @@ const moviesFor = async (products: any[]): Promise<{ product: any; status: 'read
     return out;
 };
 
+/** The finished movies of these products, by product id. Only looks; starts
+ *  none (they are made ahead). */
+const readyMovies = async (ids: any[]): Promise<Map<string, { file: string; poster: string }>> => {
+    const docs = await AiMovie.find({ product_id: { $in: ids }, file: { $nin: [null, ''] } }).select('product_id file poster').lean();
+    return new Map(docs.map((d: any) => [String(d.product_id), { file: d.file, poster: d.poster }]));
+};
+
 // ---- Made ahead (client 2026-12-17: "pre-generated movies should be enough
 // for any user's favourites") ----
 // Every few minutes the catalogue is compared with the movies there are, and
@@ -248,4 +255,4 @@ const removeMovie = async (productId: any) => {
     return { deletedCount: d ? 1 : 0 };
 };
 
-module.exports = { moviesFor, startMakingAhead, removeMovie, genderOf, film };
+module.exports = { moviesFor, readyMovies, startMakingAhead, removeMovie, genderOf, film };
