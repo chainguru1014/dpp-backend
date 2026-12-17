@@ -5,7 +5,8 @@ const ScanRecord = require('../models/scanRecordModel');
 const ProductReaction = require('../models/productReactionModel');
 const CartItem = require('../models/cartItemModel');
 const AlbumItem = require('../models/albumItemModel');
-const { moviesFor, genderOf } = require('../services/aiMovies');
+const { moviesFor } = require('../services/aiMovies');
+const { hasPreferences, matchingPreferences, matchingLikes } = require('../services/matchProducts');
 
 // What a shopper has done, read from the database, for the AI to analyse:
 // what they scanned, liked, disliked and put in the cart, and the product
@@ -43,6 +44,7 @@ async function shopperHistory(userId: string, currentProductId?: string) {
         inCart: names(cart),
         scanned: names(scans),
         dislikedIds: disliked.map((r: any) => String(r.product_id)),
+        likedIds: [...new Set<string>([...reactions.filter((r: any) => r.reaction === 'like'), ...album, ...cart].map((x: any) => String(x.product_id)))],
     };
 }
 
@@ -223,6 +225,7 @@ exports.interpret = async (req: any, res: any) => {
 // The picks for one request: the catalogue, the shopper's history, and the
 // AI's ranking (slow: a few seconds), or the cached ranking when nothing it
 // depends on changed (see RecommendationCache).
+const LIKED_PICKS = 8;
 async function inputsFor(reqBody: any) {
         const { ownerId, ownerKind, preferences } = reqBody || {};
         // How many picks (the Recommend page asks for 9); products never to
@@ -234,13 +237,15 @@ async function inputsFor(reqBody: any) {
         // analysed with the product they are looking at (currentProductId).
         let prefs = preferences;
         let history: any = null;
+        let likedIds: string[] = [];
         const userId = reqBody?.user_id;
         const currentProductId = reqBody?.currentProductId ? String(reqBody.currentProductId) : '';
         if (userId) {
             const h = await shopperHistory(String(userId), currentProductId);
             if (h) {
                 h.dislikedIds.forEach((id: string) => exclude.add(id));
-                const { dislikedIds, ...rest } = h;
+                likedIds = h.likedIds;
+                const { dislikedIds, likedIds: _ids, ...rest } = h;
                 history = rest;
                 prefs = { ...(preferences || {}), ...rest };
             }
@@ -255,18 +260,38 @@ async function inputsFor(reqBody: any) {
                 filter.company_id = ownerId;
             }
         }
-        const products = (await Product.find(filter).limit(60).lean()).filter((p: any) => !exclude.has(String(p._id)));
-        return { products, prefs, count, history, preferences: preferences || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
+        const all = (await Product.find(filter).limit(60).lean()).filter((p: any) => !exclude.has(String(p._id)));
+        // Only what really matches (client 2026-12-17), never filled up with
+        // the rest: the entered preferences when there are some, else what
+        // goes with the liked products, else with the one being looked at.
+        // A brand's own page and a visitor without either: the whole list.
+        let products = all;
+        let words = false;
+        if (ownerKind !== 'Company') {
+            const wish = hasPreferences(preferences) ? matchingPreferences(all, preferences) : null;
+            if (wish && (wish.byChoice || preferences.inTheirWords)) {
+                products = wish.products;
+                words = !wish.byChoice;
+            } else if (userId) {
+                const basis = likedIds.length ? likedIds : currentProductId ? [currentProductId] : [];
+                const liked = await Product.find({ _id: { $in: basis.filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).lean();
+                // The same kind of product and one more thing in common.
+                products = matchingLikes(all, liked, 11).slice(0, LIKED_PICKS);
+            }
+        }
+        return { products, words, prefs, count, history, preferences: preferences || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
 }
 
-async function rankWithAi(products: any[], prefs: any, count: number) {
-
+async function rankWithAi(products: any[], prefs: any, count: number, words = false) {
         const catalogue = products.map((p: any) => ({
             id: String(p._id),
             name: p.name || '',
             model: p.model || '',
             type: p.productType || p.itemCategory || '',
             brand: p.brandInfo?.name || '',
+            colour: p.color || '',
+            material: p.detailFacts?.material || '',
+            price: p.price || undefined,
             detail: String(p.detail || '').slice(0, 160),
         }));
         const system = {
@@ -275,7 +300,10 @@ async function rankWithAi(products: any[], prefs: any, count: number) {
                 'You are a merchandising assistant. Given a product catalogue (JSON) and optional shopper ' +
                 'preferences, choose and rank the best products to recommend. Respond ONLY as JSON: ' +
                 '{"ranked":[{"id":"<id>","reason":"<short reason>"}]}. ' +
-                `Rank up to ${count} items (all of them when the catalogue has fewer), the most relevant first. ` +
+                (words
+                    ? '"inTheirWords" is what the shopper asked for. Return ONLY the products that clearly are what they asked for, ' +
+                      'the most relevant first. Leave out everything else, even when only one or no product is left ({"ranked":[]}). '
+                    : `Rank up to ${count} items (all of them when the catalogue has fewer), the most relevant first. `) +
                 'Analyse the shopper history: "current" is the product they are looking at now, "liked" and "inCart" show what they want, ' +
                 '"scanned" what interested them, "disliked" what to steer away from. Favour products similar in type, style and brand ' +
                 'to current, liked and inCart; avoid ones like disliked. Each reason: one short sentence to the shopper.',
@@ -306,15 +334,14 @@ async function rankWithAi(products: any[], prefs: any, count: number) {
         return { ids, reasons };
 }
 
-// The ranked ids as the products to send: each once, missing ones filled
-// up from the rest of the catalogue, at most `count`.
-function picksFrom(products: any[], ids: string[], reasons: any, count: number) {
+// The ranked ids as the products to send: each once, at most `count`. They
+// are already only the matching ones, so any the AI did not name go last;
+// for free words (`words`) the AI's choice is the answer.
+function picksFrom(input: any, ids: string[], reasons: any) {
         const byId: any = {};
-        products.forEach((p: any) => { byId[String(p._id)] = p; });
-        const seen = new Set<string>();
-        const ordered = ids.map((id) => byId[id]).filter((p: any) => p && !seen.has(String(p._id)) && seen.add(String(p._id)));
-        const filled = [...ordered, ...products.filter((p: any) => !seen.has(String(p._id)))].slice(0, count);
-        return filled.map((p: any) => ({ ...p, ai_reason: reasons[String(p._id)] || undefined }));
+        input.products.forEach((p: any) => { byId[String(p._id)] = p; });
+        const order = [...new Set<string>([...ids, ...(input.words ? [] : Object.keys(byId))])].filter((id) => byId[id]);
+        return order.slice(0, input.count).map((id) => ({ ...byId[id], ai_reason: reasons[id] || undefined }));
 }
 // ---- Cached picks (client 2026-11-30: the Recommend page was slow) ----
 // Every request's AI ranking is kept (RecommendationCache). The same inputs
@@ -332,6 +359,8 @@ function cacheKey(b: any) {
     return sha({ u: String(b?.user_id || ''), c: String(b?.currentProductId || ''), n: parseInt(b?.count, 10) || 8, o: String(b?.ownerId || ''), k: String(b?.ownerKind || ''), x: ex });
 }
 const sigOf = (inp: any) => sha({
+    v: 2,
+    w: inp.words,
     p: inp.preferences,
     h: inp.history,
     cat: inp.products.map((p: any) => `${p._id}:${p.updatedAt ? new Date(p.updatedAt).getTime() : ''}`),
@@ -340,7 +369,7 @@ const refreshing = new Set<string>();
 async function computeAndStore(reqBody: any, inp?: any) {
     const input = inp || await inputsFor(reqBody);
     if (!input.products.length) return { input, ids: [], reasons: {} };
-    const { ids, reasons } = await rankWithAi(input.products, input.prefs, input.count);
+    const { ids, reasons } = await rankWithAi(input.products, input.prefs, input.count, input.words);
     await RecommendationCache.updateOne(
         { key: input.key },
         { $set: { userId: input.userId, sig: sigOf(input), prefsSig: sha(input.preferences), ids, reasons, body: reqBody } },
@@ -399,9 +428,11 @@ function quickRank(input: any) {
 // what the shopper saved (client 2026-12-17: saved denim trousers, and the
 // recommendations were shirts and coats). The same kind of product as a
 // saved one, not for the other gender, closest first; never filled up with
-// the rest of the catalogue. And the AI movies of the saved products.
+// the rest of the catalogue. The page shows AI movies only (client, same
+// day): those of the saved products first, then of the products that go with
+// them.
 const MOVIES_SHOWN = 6;
-const wordsOf = (p: any) => new Set(`${p.name || ''} ${p.productType || ''}`.toLowerCase().split(/[^a-zà-ÿ]+/).filter((w) => w.length > 3));
+const RELATED_MOVIES = 8;
 async function followingFavorites(reqBody: any) {
     const userId = String(reqBody?.user_id || '');
     const count = Math.max(1, Math.min(60, parseInt(reqBody?.count, 10) || 8));
@@ -419,31 +450,17 @@ async function followingFavorites(reqBody: any) {
         Product.find({ is_deleted: false }).lean(),
     ]);
     const favs = favIds.map((id) => favDocs.find((p: any) => String(p._id) === id)).filter(Boolean);
-    // How well a product goes with one saved product; 0: not at all.
-    const match = (p: any, f: any) => {
-        const sameType = !!p.productType && p.productType === f.productType;
-        const sameKind = !!p.itemCategory && p.itemCategory !== 'others' && p.itemCategory === f.itemCategory;
-        if (!sameType && !sameKind) return 0;
-        const a = genderOf(p); const b = genderOf(f);
-        if (a && b && a !== b) return 0;
-        const fw = wordsOf(f);
-        return 10 + (sameType ? 4 : 0)
-            + 2 * [...wordsOf(p)].filter((w) => fw.has(w)).length
-            + (p.color && p.color === f.color ? 2 : 0)
-            + (p.brandInfo?.name && p.brandInfo.name === f.brandInfo?.name ? 1 : 0);
+    const data = matchingLikes(catalogue.filter((p: any) => !no.has(String(p._id))), favs).slice(0, count);
+    const failed = (e: any) => { console.error('AI movies:', e?.message); return []; };
+    const own = await moviesFor(favs.filter((f: any) => f.is_deleted === false).slice(0, MOVIES_SHOWN)).catch(failed);
+    const related = await moviesFor(data.slice(0, RELATED_MOVIES)).catch(failed);
+    return {
+        data,
+        movies: [
+            ...own.map((m: any) => ({ ...m, saved: true })),
+            ...related.map((m: any) => ({ ...m, saved: false })),
+        ],
     };
-    const data = catalogue
-        .filter((p: any) => !no.has(String(p._id)))
-        .map((p: any) => ({ p, n: Math.max(...favs.map((f: any) => match(p, f))) }))
-        .filter((x: any) => x.n > 0)
-        .sort((a: any, b: any) => b.n - a.n)
-        .slice(0, count)
-        .map((x: any) => x.p);
-    const movies = await moviesFor(favs.filter((f: any) => f.is_deleted === false).slice(0, MOVIES_SHOWN)).catch((e: any) => {
-        console.error('AI movies:', e?.message);
-        return [];
-    });
-    return { data, movies };
 }
 
 exports.recommendations = async (req: any, res: any) => {
@@ -456,10 +473,16 @@ exports.recommendations = async (req: any, res: any) => {
         if (!input.products.length) return res.json({ status: 'success', data: [] });
         const kept = await RecommendationCache.findOne({ key: input.key }).lean().catch(() => null);
         if (kept && kept.sig === sigOf(input)) {
-            return res.json({ status: 'success', cached: true, data: picksFrom(input.products, kept.ids || [], kept.reasons || {}, input.count) });
+            return res.json({ status: 'success', cached: true, data: picksFrom(input, kept.ids || [], kept.reasons || {}) });
+        }
+        // Only free words ("something for a summer wedding"): just the AI can
+        // tell what fits, so its answer is waited for, once.
+        if (input.words) {
+            const now = await computeAndStore(reqBody, input).catch(() => null);
+            return res.json({ status: 'success', data: now ? picksFrom(input, now.ids, now.reasons) : [] });
         }
         if (kept && kept.prefsSig === sha(input.preferences)) {
-            res.json({ status: 'success', cached: true, data: picksFrom(input.products, kept.ids || [], kept.reasons || {}, input.count) });
+            res.json({ status: 'success', cached: true, data: picksFrom(input, kept.ids || [], kept.reasons || {}) });
             refreshInBackground(reqBody, input.key);
             return undefined;
         }
@@ -467,7 +490,7 @@ exports.recommendations = async (req: any, res: any) => {
         // a quick ranking now, the AI's in the background for next time
         // (client 2026-11-30: never wait for the AI).
         refreshInBackground(reqBody, input.key);
-        return res.json({ status: 'success', quick: true, data: picksFrom(input.products, quickRank(input), {}, input.count) });
+        return res.json({ status: 'success', quick: true, data: picksFrom(input, quickRank(input), {}) });
     } catch (err: any) {
         return res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
     }

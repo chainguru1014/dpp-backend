@@ -198,7 +198,7 @@ const resolveProcessStepsActor = async (req: any) => {
         const target = String(req.query?.companyId || req.body?.companyId || '');
         if (company?.role === 'super' && target && require('mongoose').Types.ObjectId.isValid(target)) {
             const other = await Company.findById(target);
-            return { company: other, canWrite: !!other };
+            return { company: other, canWrite: !!other, canWriteSteps: !!other };
         }
         // A platform super-admin (role: 'super') still owns its own company
         // doc/products (see employeeController's cross-company visibility for
@@ -208,16 +208,17 @@ const resolveProcessStepsActor = async (req: any) => {
         if (!company) {
             return { company: null, canWrite: false };
         }
-        return { company, canWrite: true };
+        return { company, canWrite: true, canWriteSteps: true };
     }
-    // Employee: any employeeType may READ (the mobile Worker Operations grid
-    // needs it for working_employee too); only a Supervisor may WRITE.
+    // Employee: any employeeType may READ. Writing: the workflows, every
+    // employee of the company (client 2026-12-17, canWriteSteps); the brand
+    // details and the page design, only a Supervisor (canWrite).
     const employee = await Employee.findById(req.user.id).select('company_id employeeType');
     if (!employee) {
         return { company: null, canWrite: false };
     }
     const company = await Company.findById(employee.company_id);
-    return { company, canWrite: employee.employeeType === 'supervisor' };
+    return { company, canWrite: employee.employeeType === 'supervisor', canWriteSteps: !!company };
 };
 
 const BRAND_FIELDS = ['name', 'detail', 'websiteUrl', 'logoUrl', 'coverUrl'];
@@ -334,12 +335,12 @@ exports.getProcessSteps = async (req: any, res: any, next: any) => {
 
 exports.updateProcessSteps = async (req: any, res: any, next: any) => {
     try {
-        const { company, canWrite } = await resolveProcessStepsActor(req);
+        const { company, canWriteSteps } = await resolveProcessStepsActor(req);
         if (!company) {
             return next(new AppError(404, 'fail', 'No company found for this account'), req, res, next);
         }
-        if (!canWrite) {
-            return next(new AppError(403, 'fail', 'Only a Supervisor or company admin may edit process step labels'), req, res, next);
+        if (!canWriteSteps) {
+            return next(new AppError(403, 'fail', 'This account may not edit these workflows'), req, res, next);
         }
 
         const steps = Array.isArray(req.body?.processSteps) ? req.body.processSteps : null;
@@ -360,6 +361,18 @@ exports.updateProcessSteps = async (req: any, res: any, next: any) => {
         const invalidTypeIndex = cleaned.findIndex((step: any) => !PROCESS_STEP_TYPE_KEYS.includes(step.type));
         if (invalidTypeIndex !== -1) {
             return next(new AppError(400, 'fail', `Step ${invalidTypeIndex + 1} has an unrecognised type`), req, res, next);
+        }
+
+        // The list the editor started from, when it is sent: several people
+        // can edit, and a save never silently undoes someone else's.
+        const before = Array.isArray(req.body?.previousSteps) ? req.body.previousSteps : null;
+        const plain = (list: any[]) => JSON.stringify((list || []).map((x: any) => [String(x?.entity || '').trim(), String(x?.type || '').trim()]));
+        if (before && plain(before) !== plain(company.processSteps)) {
+            return res.status(409).json({
+                status: 'fail',
+                message: 'Someone else has just changed these workflows',
+                data: { processSteps: company.processSteps || [] }
+            });
         }
 
         company.processSteps = cleaned;
