@@ -5,6 +5,7 @@ const ScanRecord = require('../models/scanRecordModel');
 const ProductReaction = require('../models/productReactionModel');
 const CartItem = require('../models/cartItemModel');
 const AlbumItem = require('../models/albumItemModel');
+const { moviesFor, genderOf } = require('../services/aiMovies');
 
 // What a shopper has done, read from the database, for the AI to analyse:
 // what they scanned, liked, disliked and put in the cart, and the product
@@ -394,9 +395,63 @@ function quickRank(input: any) {
 }
 
 
+// The Favorites page (body: basis 'favorites'): only products that go with
+// what the shopper saved (client 2026-12-17: saved denim trousers, and the
+// recommendations were shirts and coats). The same kind of product as a
+// saved one, not for the other gender, closest first; never filled up with
+// the rest of the catalogue. And the AI movies of the saved products.
+const MOVIES_SHOWN = 6;
+const wordsOf = (p: any) => new Set(`${p.name || ''} ${p.productType || ''}`.toLowerCase().split(/[^a-zà-ÿ]+/).filter((w) => w.length > 3));
+async function followingFavorites(reqBody: any) {
+    const userId = String(reqBody?.user_id || '');
+    const count = Math.max(1, Math.min(60, parseInt(reqBody?.count, 10) || 8));
+    if (!mongoose.Types.ObjectId.isValid(userId)) return { data: [], movies: [] };
+    const uid = mongoose.Types.ObjectId(userId);
+    const [album, disliked] = await Promise.all([
+        AlbumItem.find({ user_id: uid }).sort({ createdAt: -1 }).select('product_id').lean(),
+        ProductReaction.find({ user_id: uid, reaction: 'dislike' }).select('product_id').lean(),
+    ]);
+    const favIds: string[] = [...new Set<string>(album.map((x: any) => String(x.product_id)))];
+    if (!favIds.length) return { data: [], movies: [] };
+    const no = new Set([...favIds, ...disliked.map((x: any) => String(x.product_id))]);
+    const [favDocs, catalogue] = await Promise.all([
+        Product.find({ _id: { $in: favIds } }).lean(),
+        Product.find({ is_deleted: false }).lean(),
+    ]);
+    const favs = favIds.map((id) => favDocs.find((p: any) => String(p._id) === id)).filter(Boolean);
+    // How well a product goes with one saved product; 0: not at all.
+    const match = (p: any, f: any) => {
+        const sameType = !!p.productType && p.productType === f.productType;
+        const sameKind = !!p.itemCategory && p.itemCategory !== 'others' && p.itemCategory === f.itemCategory;
+        if (!sameType && !sameKind) return 0;
+        const a = genderOf(p); const b = genderOf(f);
+        if (a && b && a !== b) return 0;
+        const fw = wordsOf(f);
+        return 10 + (sameType ? 4 : 0)
+            + 2 * [...wordsOf(p)].filter((w) => fw.has(w)).length
+            + (p.color && p.color === f.color ? 2 : 0)
+            + (p.brandInfo?.name && p.brandInfo.name === f.brandInfo?.name ? 1 : 0);
+    };
+    const data = catalogue
+        .filter((p: any) => !no.has(String(p._id)))
+        .map((p: any) => ({ p, n: Math.max(...favs.map((f: any) => match(p, f))) }))
+        .filter((x: any) => x.n > 0)
+        .sort((a: any, b: any) => b.n - a.n)
+        .slice(0, count)
+        .map((x: any) => x.p);
+    const movies = await moviesFor(favs.filter((f: any) => f.is_deleted === false).slice(0, MOVIES_SHOWN)).catch((e: any) => {
+        console.error('AI movies:', e?.message);
+        return [];
+    });
+    return { data, movies };
+}
+
 exports.recommendations = async (req: any, res: any) => {
     try {
         const reqBody = req.body || {};
+        if (reqBody.basis === 'favorites') {
+            return res.json({ status: 'success', ...(await followingFavorites(reqBody)) });
+        }
         const input = await inputsFor(reqBody);
         if (!input.products.length) return res.json({ status: 'success', data: [] });
         const kept = await RecommendationCache.findOne({ key: input.key }).lean().catch(() => null);

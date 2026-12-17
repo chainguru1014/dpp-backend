@@ -430,6 +430,7 @@ exports.deleteProduct = async(req: any, res: any, next: any) => {
             M.ShipmentManifest.deleteMany(byProduct),
             M.Notification.deleteMany({ 'data.productId': { $in: [idStr, id] } }),
             M.RecommendationCache.deleteMany({ ids: idStr }),
+            require('../services/aiMovies').removeMovie(id),
             // Parts of this product stay, no longer tied to it.
             Product.updateMany({ parent: id }, { $unset: { parent: 1, parentCount: 1 } }),
         ]);
