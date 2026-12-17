@@ -1213,30 +1213,49 @@ exports.deleteAccount = async (req: any, res: any, next: any) => {
             return res.status(200).json({ status: 'success', message: 'Account deleted' });
         }
 
-        const user = await User.findById(oid);
-        if (!user) return res.status(404).json({ status: 'fail', message: 'Account not found.' });
-        const email = String(user.email || '').toLowerCase();
-        const byUser = { user_id: oid };
-        const models = ['albumItemModel', 'cartItemModel', 'followedBrandModel', 'productReactionModel', 'purchaseHistoryModel', 'circularRequestModel'];
-        for (const m of models) await require(`../models/${m}`).deleteMany(byUser);
-        await require('../models/recommendationCacheModel').deleteMany({ userId: String(oid) });
-        await require('../models/notificationModel').deleteMany({ 'recipient.kind': 'User', 'recipient.id': oid });
-        await require('../models/productHoldingModel').deleteMany({ 'owner.kind': 'User', 'owner.id': oid });
-        // Scans stay for the brands' counts, without who scanned or from where exactly.
-        await require('../models/scanRecordModel').updateMany(byUser, { $unset: { user_id: '', ip: '' }, $set: { 'location.latitude': null, 'location.longitude': null, 'location.city': '' } });
-        // Transfers stay for the products' ownership history, without the name and email.
-        const OwnershipTransfer = require('../models/ownershipTransferModel');
-        for (const side of ['from_owner', 'to_owner']) {
-            await OwnershipTransfer.updateMany({ [`${side}.kind`]: 'User', [`${side}.id`]: oid }, { $set: { [`${side}.name`]: '', [`${side}.email`]: '' } }).catch(() => {});
-        }
-        if (email) {
-            await ConsumerSignup.deleteMany({ email });
-            await OwnershipTransfer.updateMany({ 'to_owner.email': email }, { $set: { 'to_owner.email': '', 'to_owner.name': '' } }).catch(() => {});
-        }
-        removeUpload(user.avatar);
-        await User.deleteOne({ _id: oid });
+        const erased = await exports.eraseConsumer(oid);
+        if (!erased) return res.status(404).json({ status: 'fail', message: 'Account not found.' });
         return res.status(200).json({ status: 'success', message: 'Account deleted' });
     } catch (error) {
         next(error);
     }
+};
+
+// Everything a consumer account leaves behind (GDPR Art. 17), used by the
+// app's "Delete account" and by the admin's Consumers page (2026-12-17).
+// Returns false when there is no such consumer.
+exports.eraseConsumer = async (oid: any) => {
+    const fs = require('fs');
+    const path = require('path');
+    const removeUpload = (name: any) => {
+        const base = path.basename(String(name || ''));
+        if (!base) return;
+        fs.promises.unlink(path.join(__dirname, '../uploads', base)).catch(() => {});
+    };
+    const AppDevice = require('../models/appDeviceModel');
+    const user = await User.findById(oid);
+    if (!user) return false;
+    await AppDevice.updateMany({ 'actors.actorId': oid }, { $pull: { actors: { actorId: oid } } }).catch(() => {});
+    await AppDevice.updateMany({ lastActorId: oid }, { $unset: { lastActorId: '', lastActorKind: '' } }).catch(() => {});
+    const email = String(user.email || '').toLowerCase();
+    const byUser = { user_id: oid };
+    const models = ['albumItemModel', 'cartItemModel', 'followedBrandModel', 'productReactionModel', 'purchaseHistoryModel', 'circularRequestModel'];
+    for (const m of models) await require(`../models/${m}`).deleteMany(byUser);
+    await require('../models/recommendationCacheModel').deleteMany({ userId: String(oid) });
+    await require('../models/notificationModel').deleteMany({ 'recipient.kind': 'User', 'recipient.id': oid });
+    await require('../models/productHoldingModel').deleteMany({ 'owner.kind': 'User', 'owner.id': oid });
+    // Scans stay for the brands' counts, without who scanned or from where exactly.
+    await require('../models/scanRecordModel').updateMany(byUser, { $unset: { user_id: '', ip: '' }, $set: { 'location.latitude': null, 'location.longitude': null, 'location.city': '' } });
+    // Transfers stay for the products' ownership history, without the name and email.
+    const OwnershipTransfer = require('../models/ownershipTransferModel');
+    for (const side of ['from_owner', 'to_owner']) {
+        await OwnershipTransfer.updateMany({ [`${side}.kind`]: 'User', [`${side}.id`]: oid }, { $set: { [`${side}.name`]: '', [`${side}.email`]: '' } }).catch(() => {});
+    }
+    if (email) {
+        await ConsumerSignup.deleteMany({ email });
+        await OwnershipTransfer.updateMany({ 'to_owner.email': email }, { $set: { 'to_owner.email': '', 'to_owner.name': '' } }).catch(() => {});
+    }
+    removeUpload(user.avatar);
+    await User.deleteOne({ _id: oid });
+    return true;
 };

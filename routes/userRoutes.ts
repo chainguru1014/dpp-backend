@@ -17,6 +17,7 @@ router.put('/profile/:id', protect, (req: any, res: any, next: any) => (req.user
 // accounts: the Yometel admin only.
 router.get('/admin-data', protect, requireSuperAdmin, UserController.getAdminUserData);
 router.patch('/:id/approve', protect, requireSuperAdmin, UserController.approveUser);
+router.get('/:id/export', protect, requireSuperAdmin, UserController.exportUser);
 router.delete('/:id', protect, requireSuperAdmin, UserController.deleteUser);
 router.put('/:id', protect, requireSuperAdmin, UserController.updateUser);
 

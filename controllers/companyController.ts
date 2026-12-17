@@ -359,7 +359,7 @@ exports.updateProcessSteps = async (req: any, res: any, next: any) => {
 
         const invalidTypeIndex = cleaned.findIndex((step: any) => !PROCESS_STEP_TYPE_KEYS.includes(step.type));
         if (invalidTypeIndex !== -1) {
-            return next(new AppError(400, 'fail', `Step ${invalidTypeIndex + 1} has an unrecognized type`), req, res, next);
+            return next(new AppError(400, 'fail', `Step ${invalidTypeIndex + 1} has an unrecognised type`), req, res, next);
         }
 
         company.processSteps = cleaned;

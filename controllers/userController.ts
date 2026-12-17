@@ -111,9 +111,15 @@ exports.approveUser = async (req: any, res: any, next: any) => {
 
 exports.deleteUser = async (req: any, res: any, next: any) => {
     try {
-        const doc = await User.findByIdAndDelete(req.params.id);
-
-        if (!doc) {
+        // The same full erasure as the app's "Delete account" (GDPR Art. 17,
+        // 2026-12-17): saved items, requests and notifications go, scans and
+        // transfers lose who and where.
+        const mongoose = require('mongoose');
+        if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+            return next(new AppError(404, 'fail', 'No user found with that id'), req, res, next);
+        }
+        const erased = await AuthController.eraseConsumer(new mongoose.Types.ObjectId(String(req.params.id)));
+        if (!erased) {
             return next(new AppError(404, 'fail', 'No user found with that id'), req, res, next);
         }
 
@@ -521,6 +527,54 @@ exports.updateProfile = async (req: any, res: any, next: any) => {
             user: buildUserResponse(user),
             message: 'Profile updated successfully'
         });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// GET /user/:id/export (super admin) — a copy of everything Yometel holds
+// about one consumer, as JSON, for a GDPR access or portability request
+// (Art. 15 and 20, 2026-12-17). Secrets (passwords, codes, tokens) are left out.
+exports.exportUser = async (req: any, res: any, next: any) => {
+    try {
+        const mongoose = require('mongoose');
+        if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+            return next(new AppError(404, 'fail', 'No user found with that id'), req, res, next);
+        }
+        const oid = new mongoose.Types.ObjectId(String(req.params.id));
+        const user = await User.findById(oid).lean();
+        if (!user) return next(new AppError(404, 'fail', 'No user found with that id'), req, res, next);
+        const SECRET = /password|otp|token|secret|hash|salt|code_?hash|verification/i;
+        const clean = (v: any): any => {
+            if (Array.isArray(v)) return v.map(clean);
+            if (v && typeof v === 'object' && !(v instanceof Date) && !(v instanceof mongoose.Types.ObjectId)) {
+                const out: any = {};
+                Object.keys(v).forEach((k) => { if (!SECRET.test(k) && k !== '__v') out[k] = clean(v[k]); });
+                return out;
+            }
+            return v;
+        };
+        const find = (model: string, filter: any) => require(`../models/${model}`).find(filter).lean().catch(() => []);
+        const byUser = { user_id: oid };
+        const OwnershipTransfer = require('../models/ownershipTransferModel');
+        const [album, cart, followedBrands, reactions, purchases, serviceRequests, notifications, holdings, scans, transfers] = await Promise.all([
+            find('albumItemModel', byUser), find('cartItemModel', byUser), find('followedBrandModel', byUser),
+            find('productReactionModel', byUser), find('purchaseHistoryModel', byUser), find('circularRequestModel', byUser),
+            find('notificationModel', { 'recipient.kind': 'User', 'recipient.id': oid }),
+            find('productHoldingModel', { 'owner.kind': 'User', 'owner.id': oid }),
+            find('scanRecordModel', byUser),
+            OwnershipTransfer.find({ $or: [{ 'from_owner.kind': 'User', 'from_owner.id': oid }, { 'to_owner.kind': 'User', 'to_owner.id': oid }] }).lean().catch(() => []),
+        ]);
+        const data = clean({
+            exportedAt: new Date().toISOString(),
+            controller: 'Yometel Co., Ltd.',
+            account: user,
+            scans, favouritesAndReactions: reactions, album, cart, followedBrands, purchases,
+            serviceRequests, ownedProducts: holdings, ownershipTransfers: transfers, notifications,
+        });
+        const name = String(user.name || user.email || 'consumer').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 40);
+        res.setHeader('Content-Disposition', `attachment; filename="yometel-data-${name}.json"`);
+        res.status(200).json(data);
     } catch (error) {
         next(error);
     }
