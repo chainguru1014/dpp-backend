@@ -689,9 +689,16 @@ const { getItemCategories } = require('../utils/itemCategories');
 exports.getAnalytics = async (req: any, res: any, next: any) => {
     try {
         const DAYS = 30;
-        const since = new Date();
-        since.setHours(0, 0, 0, 0);
-        since.setDate(since.getDate() - (DAYS - 1));
+        // Days in the viewer's time zone (?tz = the browser's
+        // getTimezoneOffset() in minutes; none = UTC), so the trend's days
+        // match the dates shown in the tables (EU time zones, 2026-12-17).
+        const tzRaw = Number(req.query?.tz);
+        const tzOff = Number.isFinite(tzRaw) && Math.abs(tzRaw) <= 14 * 60 ? Math.round(tzRaw) : 0;
+        const tzName = `${tzOff <= 0 ? '+' : '-'}${String(Math.floor(Math.abs(tzOff) / 60)).padStart(2, '0')}:${String(Math.abs(tzOff) % 60).padStart(2, '0')}`;
+        const startShifted = new Date(Date.now() - tzOff * 60000);
+        startShifted.setUTCHours(0, 0, 0, 0);
+        startShifted.setUTCDate(startShifted.getUTCDate() - (DAYS - 1));
+        const since = new Date(startShifted.getTime() + tzOff * 60000);
 
         // Optional owner scope: when present, every metric is restricted to the
         // owner's products (used by company/user dashboards).
@@ -752,7 +759,7 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
             ScanRecord.distinct('user_id', { user_id: { $ne: null }, ...pFilter }),
             ScanRecord.aggregate([
                 { $match: { scanned_at: { $gte: since }, ...pFilter } },
-                { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$scanned_at' } }, count: { $sum: 1 } } }
+                { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$scanned_at', timezone: tzName } }, count: { $sum: 1 } } }
             ]),
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$source', count: { $sum: 1 } } }]),
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$security_verified', count: { $sum: 1 } } }]),
@@ -907,8 +914,8 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
         byDayAgg.forEach((d: any) => { dayMap[d._id] = d.count; });
         const scansByDay: any[] = [];
         for (let i = 0; i < DAYS; i++) {
-            const dt = new Date(since);
-            dt.setDate(since.getDate() + i);
+            const dt = new Date(startShifted);
+            dt.setUTCDate(startShifted.getUTCDate() + i);
             const key = dt.toISOString().slice(0, 10);
             scansByDay.push({ date: key, count: dayMap[key] || 0 });
         }

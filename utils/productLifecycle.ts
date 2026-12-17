@@ -7,6 +7,15 @@ const GeoCache = require('../models/geoCacheModel');
 // work steps that were actually recorded.
 
 const TIMEOUT_MS = 4000;
+
+// A day as EU readers write it (2026-12-17): "2026-09-22" -> "22 Sept 2026".
+// Anything that is not a plain date is shown as it was typed.
+const euDay = (value: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
+    if (!m) return value;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
 // Asking for a name not answered before goes to the public OpenStreetMap
 // geocoder, which allows about one request a second; a product has only a
 // handful of places and each is remembered, so this is paid once per place.
@@ -109,7 +118,7 @@ const buildProductLifecycle = async (product: any) => {
         steps.push({
             stage: 'manufacturing',
             title: 'Manufactured',
-            detail: [madeIn, text(p.manufactureDate), text(esg.co2Production) && `CO2 ${text(esg.co2Production)}`].filter(Boolean).join(' · '),
+            detail: [madeIn, euDay(text(p.manufactureDate)), text(esg.co2Production)].filter(Boolean).join(' · '),
             placeName: madeIn
         });
     }
@@ -118,7 +127,7 @@ const buildProductLifecycle = async (product: any) => {
         steps.push({
             stage: 'transport',
             title: 'Shipped from',
-            detail: [text(route.origin), text(route.mode) && `by ${text(route.mode)}`, text(esg.distance)].filter(Boolean).join(' · '),
+            detail: [text(route.origin), text(route.mode) && `by ${text(route.mode).toLowerCase()}`, text(esg.distance)].filter(Boolean).join(' · '),
             placeName: text(route.origin)
         });
     }
@@ -126,7 +135,7 @@ const buildProductLifecycle = async (product: any) => {
         steps.push({
             stage: 'transport',
             title: 'Arrived in',
-            detail: [text(route.destination), (text(route.emissions) || text(esg.co2Transportation)) && `CO2 ${text(route.emissions) || text(esg.co2Transportation)}`].filter(Boolean).join(' · '),
+            detail: [text(route.destination), text(route.emissions) || text(esg.co2Transportation)].filter(Boolean).join(' · '),
             placeName: text(route.destination)
         });
     }

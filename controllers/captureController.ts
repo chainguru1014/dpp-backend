@@ -198,9 +198,16 @@ exports.stats = async (req: any, res: any, next: any) => {
         const docs = await CaptureRecord.find(filter).select('capturedAt location.address productId rawValue').lean();
 
         const DAYS = 30;
-        const since = new Date();
-        since.setHours(0, 0, 0, 0);
-        since.setDate(since.getDate() - (DAYS - 1));
+        // Days in the viewer's time zone (?tz = the browser's
+        // getTimezoneOffset() in minutes; none = UTC): a scan just after
+        // midnight in Paris belongs to that day, not the one before (2026-12-17).
+        const tzRaw = Number(req.query?.tz);
+        const tzOff = Number.isFinite(tzRaw) && Math.abs(tzRaw) <= 14 * 60 ? tzRaw : 0;
+        const dayKeyOf = (t: Date) => new Date(t.getTime() - tzOff * 60000).toISOString().slice(0, 10);
+        const startShifted = new Date(Date.now() - tzOff * 60000);
+        startShifted.setUTCHours(0, 0, 0, 0);
+        startShifted.setUTCDate(startShifted.getUTCDate() - (DAYS - 1));
+        const since = new Date(startShifted.getTime() + tzOff * 60000);
         const dayMap: any = {};
         const countryMap: any = {};
         const products = new Set();
@@ -210,7 +217,7 @@ exports.stats = async (req: any, res: any, next: any) => {
             if (d.productId) products.add(String(d.productId));
             if (d.rawValue) codes.add(d.rawValue);
             if (d.capturedAt && new Date(d.capturedAt) >= since) {
-                const key = new Date(d.capturedAt).toISOString().slice(0, 10);
+                const key = dayKeyOf(new Date(d.capturedAt));
                 dayMap[key] = (dayMap[key] || 0) + 1;
             }
             const code = (String(d.location?.address || '').split(',').pop() || '').trim();
@@ -225,8 +232,8 @@ exports.stats = async (req: any, res: any, next: any) => {
         });
         const capturesByDay: any[] = [];
         for (let i = 0; i < DAYS; i++) {
-            const dt = new Date(since);
-            dt.setDate(since.getDate() + i);
+            const dt = new Date(startShifted);
+            dt.setUTCDate(startShifted.getUTCDate() + i);
             const key = dt.toISOString().slice(0, 10);
             capturesByDay.push({ date: key, count: dayMap[key] || 0 });
         }

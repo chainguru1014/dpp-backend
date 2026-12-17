@@ -554,10 +554,12 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
                 });
             }
         } else if (userType === 'agent') {
-            if (!email || !firstName || !lastName || !addressStreet || !addressCity || !addressState || !addressZipCode || !addressCountry || !phoneNumber || !gender || !dateOfBirth) {
+            // GDPR data minimisation (2026-12-17): region, gender and date of
+            // birth are optional; many EU addresses have no region.
+            if (!email || !firstName || !lastName || !addressStreet || !addressCity || !addressZipCode || !addressCountry || !phoneNumber) {
                 return res.status(400).json({
                     status: 'fail',
-                    message: 'Agent requires email, first name, last name, street, city, state, zip code, country, phone number, gender, and date of birth'
+                    message: 'Please fill in your email, first and last name, street, postal code, city, country and phone number.'
                 });
             }
         } else {
@@ -589,7 +591,8 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
         }
 
         user.userType = userType;
-        user.gender = gender;
+        // Optional for agents: no answer stores nothing.
+        user.gender = ['male', 'female', 'other'].includes(gender) ? gender : undefined;
 
         if (userType === 'client') {
             // The nickname is optional (client 2026-12-08: no name made up).
@@ -604,9 +607,10 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
             user.addressState = addressState;
             user.addressZipCode = addressZipCode;
             user.addressCountry = addressCountry;
-            user.address = `${addressStreet}, ${addressCity}, ${addressState}, ${addressZipCode}, ${addressCountry}`;
+            // EU order: street, postal code and city, region if any, country.
+            user.address = [addressStreet, `${addressZipCode} ${addressCity}`, addressState, addressCountry].filter((x) => String(x || '').trim()).join(', ');
             user.phoneNumber = phoneNumber;
-            user.dateOfBirth = dateOfBirth;
+            user.dateOfBirth = dateOfBirth || undefined;
         }
 
         user.profileCompleted = true;
