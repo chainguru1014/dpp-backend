@@ -547,10 +547,11 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
             // GDPR data minimization: consumers provide exactly nickname/gender/
             // birthYear/country — no name, email, or phone number is ever required here.
             const birthYearNum = Number(birthYear);
-            if (!gender || !birthYear || !country || Number.isNaN(birthYearNum) || String(birthYear).length !== 4) {
+            // Gender optional (GDPR data minimisation, 2026-12-17).
+            if (!birthYear || !country || Number.isNaN(birthYearNum) || String(birthYear).length !== 4) {
                 return res.status(400).json({
                     status: 'fail',
-                    message: 'Client requires gender, birthYear (4-digit year), and country'
+                    message: 'Client requires birthYear (4-digit year) and country'
                 });
             }
         } else if (userType === 'agent') {
