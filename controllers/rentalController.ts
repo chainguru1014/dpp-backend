@@ -185,7 +185,8 @@ exports.listUnits = wrap(async (req: any, res: any) => {
     }
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 30));
     const skip = Math.max(0, Number(req.query.skip) || 0);
-    let items = await RentalUnit.find(filter).sort({ status: 1, code: 1 })
+    // Newest activity first, so the list mixes every status (design A03).
+    let items = await RentalUnit.find(filter).sort({ 'lastScan.at': -1, updatedAt: -1 })
         .populate({ path: 'rental_id', select: 'ref consumer status until from' })
         .select('-history').lean();
     items = items.map((u: any) => {
