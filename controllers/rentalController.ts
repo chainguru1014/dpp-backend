@@ -37,6 +37,9 @@ const fmtDay = (d: any) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'n
 const scopeOf = async (req: any) => {
     const scope = await resolveCompanyScope(req);
     if (!scope.allowed) throw fail(403, 'You do not have access to rentals.');
+    // Test mode: a company with no products of its own (the platform's own
+    // staff test account) works on the sample house's rentals.
+    if (scope.companyId) scope.companyId = await demo.demoHouseFor(scope.companyId);
     if (scope.companyId) await demo.ensureCompanyDemo(scope.companyId);
     else await demo.ensureAnyDemo();
     return scope;

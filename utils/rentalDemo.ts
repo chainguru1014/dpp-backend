@@ -433,6 +433,26 @@ const ensureConsumerDemo = async (user: any) => {
     if (!(await Rental.countDocuments({ user_id: user._id }))) await seedConsumerRentals(companyId, user);
 };
 
+/**
+ * Test mode only: a company without products of its own (such as the
+ * platform's staff test account) is shown the Vellacorte house's rentals.
+ * Otherwise the company itself.
+ */
+const houseCache = new Map<string, any>();
+const demoHouseFor = async (companyId: any) => {
+    if (!isDemoOn() || !companyId) return companyId;
+    const key = String(companyId);
+    if (houseCache.has(key)) return houseCache.get(key);
+    let result = companyId;
+    const own = await Product.countDocuments({ company_id: companyId, is_deleted: { $ne: true } });
+    if (!own) {
+        const brand = await Brand.findOne({ name: /vellacorte/i }).select('company_id').lean();
+        if (brand?.company_id) result = brand.company_id;
+    }
+    houseCache.set(key, result);
+    return result;
+};
+
 /** For the platform admin: fill the Vellacorte house, so every page has data. */
 const ensureAnyDemo = async () => {
     if (!isDemoOn()) return;
@@ -441,6 +461,6 @@ const ensureAnyDemo = async () => {
 };
 
 module.exports = {
-    ensureCompanyDemo, ensureConsumerDemo, ensureAnyDemo, getSettings, pricesFor, rentFor,
+    ensureCompanyDemo, ensureConsumerDemo, ensureAnyDemo, demoHouseFor, getSettings, pricesFor, rentFor,
     nextUnitCode, nextRentalRef, nextBatchRef, housePrefix, pieceCode, houseNameOf, firstImage, sizesOf, isDemoOn
 };
