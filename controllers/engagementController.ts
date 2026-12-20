@@ -675,7 +675,8 @@ exports.removeCartItem = async (req: any, res: any, next: any) => {
 };
 
 // GET /engagement/cart — the signed-in user's cart, newest first, each row
-// carrying the live product (name/images/brand/price/purchaseUrl).
+// carrying the live product (name/images/brand/price/purchaseUrl), and its
+// services (circularity), so the cart can offer Rent (client 2026-12-20).
 exports.listCartItems = async (req: any, res: any, next: any) => {
     try {
         const { userId } = cartKey(req, {});
@@ -688,7 +689,7 @@ exports.listCartItems = async (req: any, res: any, next: any) => {
         const products = ids.length
             ? await Product.find(
                 { _id: { $in: ids }, is_deleted: { $ne: true } },
-                { name: 1, model: 1, images: 1, videos: 1, brandInfo: 1, token_id: 1, price: 1, currency: 1, purchaseUrl: 1 }
+                { name: 1, model: 1, images: 1, videos: 1, brandInfo: 1, token_id: 1, price: 1, currency: 1, purchaseUrl: 1, circularity: 1, disposal: 1 }
             ).lean()
             : [];
         const byId = new Map(products.map((p: any) => [String(p._id), p]));
