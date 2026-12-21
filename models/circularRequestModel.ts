@@ -116,4 +116,7 @@ const circularRequestSchema = new mongoose.Schema({
 
 circularRequestSchema.index({ company_id: 1, kind: 1, stage: 1 });
 
+// Every change reaches open screens at once (utils/live, 2026-12-21).
+require('../utils/live').attachLive(circularRequestSchema, 'secondlife');
+
 module.exports = mongoose.model("CircularRequest", circularRequestSchema);

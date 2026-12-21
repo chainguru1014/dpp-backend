@@ -54,4 +54,7 @@ const rentalUnitSchema = new mongoose.Schema({
 
 rentalUnitSchema.index({ company_id: 1, status: 1, place: 1 });
 
+// Every change reaches open screens at once (utils/live, 2026-12-21).
+require('../utils/live').attachLive(rentalUnitSchema, 'rental');
+
 module.exports = mongoose.model("RentalUnit", rentalUnitSchema);

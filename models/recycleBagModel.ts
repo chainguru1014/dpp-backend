@@ -36,4 +36,7 @@ const recycleBagSchema = new mongoose.Schema({
     demo: { type: Boolean, default: false }
 }, { timestamps: true });
 
+// Every change reaches open screens at once (utils/live, 2026-12-21).
+require('../utils/live').attachLive(recycleBagSchema, 'secondlife');
+
 module.exports = mongoose.model("RecycleBag", recycleBagSchema);

@@ -90,4 +90,7 @@ const rentalSchema = new mongoose.Schema({
 
 rentalSchema.index({ company_id: 1, status: 1, until: 1 });
 
+// Every change reaches open screens at once (utils/live, 2026-12-21).
+require('../utils/live').attachLive(rentalSchema, 'rental');
+
 module.exports = mongoose.model("Rental", rentalSchema);
