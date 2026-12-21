@@ -47,6 +47,15 @@ const at = (days, hour) => { const d = new Date(); d.setHours(hour, 0, 0, 0); re
 
     // Start again: the old QA batches go, every piece back on its rail.
     await batches.deleteMany({ company_id: COMPANY, ref: { $in: REFS } });
+    // Batches a tester made from these pieces (case A) lose them; an empty
+    // one goes.
+    const made = await batches.find({ company_id: COMPANY, 'items.code': { $in: all } }).toArray();
+    for (const m of made) {
+        const keep = m.items.filter((i) => !all.includes(i.code));
+        if (keep.length) await batches.updateOne({ _id: m._id }, { $set: { items: keep } });
+        else await batches.deleteOne({ _id: m._id });
+        console.log(keep.length ? `${m.ref}: case pieces taken out` : `${m.ref}: removed (made from the case pieces)`);
+    }
     await units.updateMany({ company_id: COMPANY, code: { $in: all } }, { $set: { status: 'available', place: HOME, batch_id: null, condition: 'Very good' } });
 
     const item = (code, extra = {}) => {
