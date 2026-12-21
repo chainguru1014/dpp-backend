@@ -25,6 +25,45 @@ const rentalSettingsSchema = new mongoose.Schema({
         buy: { type: Boolean, default: true },
         fewFree: { type: Boolean, default: true }
     },
+    // Repair, resell and recycle (Second life settings, design A79).
+    secondLife: {
+        repair: {
+            enabled: { type: Boolean, default: true },
+            atelier: { type: String, default: '' },
+            quoteWithinDays: { type: Number, default: 2 },
+            readyDays: { type: Number, default: 10 },
+            courier: { type: Boolean, default: true }
+        },
+        resale: {
+            enabled: { type: Boolean, default: true },
+            // Share of the shop price, by condition: credit, money, and the
+            // pre-owned shop price.
+            grades: {
+                type: [{ _id: false, name: String, credit: Number, money: Number, listing: Number }],
+                default: () => [
+                    { name: 'Like new', credit: 45, money: 36, listing: 65 },
+                    { name: 'Very good', credit: 40, money: 32, listing: 60 },
+                    { name: 'Good', credit: 30, money: 24, listing: 45 }
+                ]
+            },
+            flawDeduction: { type: Number, default: 100 }
+        },
+        recycle: {
+            enabled: { type: Boolean, default: true },
+            voucher: { type: Number, default: 50 },
+            perYear: { type: Number, default: 3 },
+            partner: { type: String, default: 'Rifibra, Prato' },
+            partnerCity: { type: String, default: 'Prato' },
+            bagSize: { type: Number, default: 25 }
+        },
+        messages: {
+            quote: { type: Boolean, default: true },
+            offer: { type: Boolean, default: true },
+            ready: { type: Boolean, default: true },
+            voucher: { type: Boolean, default: true }
+        }
+    },
+    secondLifeSeeded: { type: Boolean, default: false },
     demoSeeded: { type: Boolean, default: false }
 }, { timestamps: true });
 
