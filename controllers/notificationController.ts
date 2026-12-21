@@ -96,15 +96,24 @@ const attachNotificationSockets = (server: any) => {
                 return;
             }
             socket.join(roomOf(kind, recipientObjId));
-            // Staff in the app also hear their company's rentals and second
-            // life (utils/live, 2026-12-21).
-            if (kind === 'User') {
-                try {
+            // The admin panel and the company's staff in the app hear their
+            // company's rentals and second life (utils/live, 2026-12-21):
+            // the room of the company whose records they work on, which for
+            // a company with no products of its own is the sample house.
+            try {
+                let companyId: any = null;
+                if (kind === 'Company') companyId = recipientObjId;
+                else {
                     const Employee = require('../models/employeeModel');
                     const e = await Employee.findById(recipientObjId).select('company_id').lean();
-                    if (e?.company_id) socket.join(`co:${String(e.company_id)}`);
-                } catch (e) { /* only their own room */ }
-            }
+                    companyId = e?.company_id || null;
+                }
+                if (companyId) {
+                    socket.join(`co:${String(companyId)}`);
+                    const house = await require('../utils/rentalDemo').demoHouseFor(companyId);
+                    if (house && String(house) !== String(companyId)) socket.join(`co:${String(house)}`);
+                }
+            } catch (e) { /* only their own room */ }
             // The super admin also hears every company's service requests.
             if (kind === 'Company') {
                 try {

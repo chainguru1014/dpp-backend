@@ -6,8 +6,7 @@
 // page reload.
 //
 // Rooms (see notificationController.attachNotificationSockets):
-//   n:Company:<id>  the admin panel of that company
-//   co:<id>         the company's staff in the app
+//   co:<id>         the company's admin panel and its staff in the app
 //   n:User:<id>     the consumer
 //   sr:all          the super admin (every company)
 
@@ -41,7 +40,7 @@ const pushLive = (area: string, docs: any[]) => {
             if (d?.company_id) companies.add(String(d.company_id?._id || d.company_id));
             if (d?.user_id) users.add(String(d.user_id?._id || d.user_id));
         });
-        companies.forEach((c) => { send(`n:Company:${c}`, area); send(`co:${c}`, area); });
+        companies.forEach((c) => send(`co:${c}`, area));
         users.forEach((u) => send(`n:User:${u}`, area));
         if (companies.size || users.size) send('sr:all', area);
     } catch (e) { /* sockets are optional */ }
