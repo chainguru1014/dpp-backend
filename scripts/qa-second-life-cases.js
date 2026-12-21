@@ -28,6 +28,7 @@ const VELLACORTE = new ObjectId('6b1824423cfc7ed0345ea11a');
 const AURELE = new ObjectId('6b1824423cfc7ed0345ea110');
 const BOUTIQUE = 'Milano Boutique';
 const DAY = 86400000;
+const euro = (n) => `€${Number(n).toLocaleString('en-GB')}`;
 const at = (days, hour = 10, minute = 0) => { const d = new Date(); d.setHours(hour, minute, 0, 0); return new Date(d.getTime() + days * DAY); };
 
 // New pieces this script owns (made again on every run).
@@ -145,7 +146,7 @@ const KEEP_REFS = ['RPR-117'];
         history: [
             { stage: 'requested', note: 'Request sent', by: name, status: 'new', at: at(-4, 19) },
             { stage: 'received', note: `Handed in at ${BOUTIQUE}`, by: 'Staff', status: 'accepted', at: at(-2, 11, 30) },
-            { stage: 'offer_sent', note: `Final offer: €${est.credit - 100} credit or €${est.money - 100}`, by: 'Staff', status: 'accepted', at: at(-1, 15) },
+            { stage: 'offer_sent', note: `Final offer: ${euro(est.credit - 100)} credit or ${euro(est.money - 100)}`, by: 'Staff', status: 'accepted', at: at(-1, 15) },
         ],
         createdAt: at(-4, 19), updatedAt: now,
     });
@@ -204,7 +205,7 @@ const KEEP_REFS = ['RPR-117'];
     console.log('  S1      VL-IB-901 Ivory Wool Longline Blazer: free, Repair');
     console.log('  S2      VL-RJ-015 Black Calf Leather Rider Jacket: RPR-118 quote €100 waiting');
     console.log('  S3      VL-DJ-901 Black Satin-Lapel Dinner Jacket: free, Resell');
-    console.log(`  S4      VL-CG-901 Silver Lamé Corset Gown: RSL-901 offer €${est.credit - 100} credit / €${est.money - 100}`);
+    console.log(`  S4      VL-CG-901 Silver Lamé Corset Gown: RSL-901 offer ${euro(est.credit - 100)} credit / ${euro(est.money - 100)}`);
     console.log('  S5, S6  VL-BO-018 Black Calf Brogue Oxford: free, Resell as worn, then Recycle');
     console.log('  S7      RB-901 open Aurèle bag, 3 pieces (RCY-901..903)');
     console.log(`  S8      MA-CD-010 Bottle Green Collared Dress: ${dress ? 'To list' : 'NOT FOUND'}`);
