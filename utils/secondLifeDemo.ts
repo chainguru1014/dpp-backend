@@ -110,6 +110,15 @@ const CONSUMERS: any[] = [
 ];
 
 const placeFor = (city: string) => (city === 'Paris' ? 'Paris Boutique' : 'Milano Boutique');
+// Sample repairs that fit the piece: shoes are resoled, bags get new
+// stitching, clothes a new zip, seam or buttons.
+const isShoe = (name: string) => /oxford|brogue|loafer|boot|shoe|sneaker|derby|pump|sandal|mule/i.test(name || '');
+const isBag = (name: string) => /bag|tote|clutch|wallet|purse/i.test(name || '');
+const fitRepair = (name: string, o: any) => {
+    if (isShoe(name)) return { ...o, problem: 'Other', problemText: 'The leather sole is worn through at the front.', items: [{ text: 'New leather sole, hand-stitched', price: o.items?.[0]?.price || 90 }] };
+    if (isBag(name)) return { ...o, problem: 'Seam', problemText: 'The stitching of the handle has come loose.', items: [{ text: 'Handle re-stitched by hand', price: o.items?.[0]?.price || 90 }] };
+    return o;
+};
 
 /** Repair, resale and recycling requests in every state, once per house. */
 const ensureHouse = async (companyId: any) => {
@@ -126,9 +135,10 @@ const ensureHouse = async (companyId: any) => {
     const atelier = settings.secondLife?.repair?.atelier || `${house} Atelier, Milano`;
     const sl = settings.secondLife || {};
 
-    const make = async (ci: number, pi: number, kind: string, stage: string, o: any = {}) => {
+    const make = async (ci: number, pi: number, kind: string, stage: string, o0: any = {}) => {
         const [name, city] = CONSUMERS[ci % CONSUMERS.length];
         const p = products[pi % products.length];
+        const o = kind === 'repair' ? fitRepair(p.name, o0) : o0;
         const place = o.place || placeFor(city);
         const bought = at(-(200 + ci * 17), 12);
         const pieceStatus = ['requested', 'cancelled', 'declined', 'collected', 'returned'].includes(stage) ? 'owned'
@@ -293,7 +303,9 @@ const ensureConsumerSample = async (user: any, companyId?: any) => {
         });
     };
     await mk(3, { boughtAt: at(-1, 15), boughtText: 'Bought after renting it' });
-    const gown = await mk(0, { boughtAt: at(-420, 12), piece: { status: 'in_service' } });
+    // The repair: a piece that is not shoes or a bag when there is one.
+    const repairIndex = Math.max(0, products.findIndex((p: any, i: number) => i !== 3 && i !== 2 && i !== 1 && !isShoe(p.name) && !isBag(p.name)));
+    const gown = await mk(repairIndex, { boughtAt: at(-420, 12), piece: { status: 'in_service' } });
     const jacket = await mk(2, { boughtAt: at(-210, 12) });
     const old = await mk(1, { boughtAt: at(-900, 12), piece: { status: 'recycled' } });
 
