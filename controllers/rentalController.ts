@@ -916,7 +916,7 @@ exports.offer = wrap(async (req: any, res: any) => {
     const p = (settings.prices || []).find((x: any) => String(x.product_id) === String(product._id)) || demo.pricesFor(product);
     const days = Math.max(1, Math.round((+until - +from) / DAY));
     ok(res, {
-        product: { _id: product._id, name: product.name, image: demo.firstImage(product), brand: product.brandInfo?.name || '' },
+        product: { _id: product._id, name: product.name, image: demo.firstImage(product), brand: product.brandInfo?.name || '', price: Number(product.price) || 0 },
         rentable: units.length > 0,
         sizes: free, prices: { p4: p.p4, p8: p.p8, deposit: p.deposit, forDays: demo.rentFor(p, days), days },
         places: (settings.places || []).filter((x: any) => /boutique/i.test(x.name)).map((x: any) => ({ name: x.name, city: x.city })),
@@ -979,7 +979,13 @@ exports.getMine = wrap(async (req: any, res: any) => {
     const settings = await RentalSettings.findOne({ company_id: rental.company_id }).lean();
     const units = await RentalUnit.find({ _id: { $in: rental.items.map((i: any) => i.unit_id).filter(Boolean) } }).select('code size condition').lean();
     const place = (settings?.places || []).find((p: any) => p.name === rental.pickup.place);
-    ok(res, { rental: decorate(rental, settings?.fees), units, fees: settings?.fees || { late: 25 }, place: place ? { name: place.name, city: place.city } : null });
+    // The pieces' shop prices and house (Buy this piece, C28).
+    const products = await Product.find({ _id: { $in: rental.items.map((i: any) => i.product_id).filter(Boolean) } }).select('price currency brandInfo').lean();
+    ok(res, {
+        rental: decorate(rental, settings?.fees), units, fees: settings?.fees || { late: 25 }, place: place ? { name: place.name, city: place.city } : null,
+        products: products.map((p: any) => ({ _id: p._id, price: Number(p.price) || 0, brand: p.brandInfo?.name || '' })),
+        rentals: await Rental.countDocuments({ 'items.unit_id': { $in: rental.items.map((i: any) => i.unit_id).filter(Boolean) }, status: { $in: ['active', 'return_planned', 'inspection', 'completed'] } })
+    });
 });
 
 exports.mineAction = wrap(async (req: any, res: any) => {
