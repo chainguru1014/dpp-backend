@@ -164,7 +164,7 @@ exports.createMine = wrap(async (req: any, res: any) => {
     if (!KINDS.includes(kind)) throw fail(400, 'Please choose repair, resell or recycle.');
     const piece = await findPiece(b.piece, { user_id: user._id });
     if (!piece) throw fail(404, 'This piece could not be found in your pieces.');
-    if (piece.status !== 'owned') throw fail(409, 'This piece is already with the house.');
+    if (piece.status !== 'owned') throw fail(409, 'This piece is already with the brand.');
     const open = await CircularRequest.findOne({ piece_id: piece._id, stage: { $nin: DONE } }).select('ref').lean();
     if (open) throw fail(409, `This piece already has an open request (${open.ref}).`);
     const settings = await sl.settingsOf(piece.company_id);
@@ -721,7 +721,7 @@ exports.bagAction = wrap(async (req: any, res: any) => {
 exports.getSettings = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     const companyId = await houseOf(scope);
-    if (!companyId) throw fail(404, 'There is no house to set up yet.');
+    if (!companyId) throw fail(404, 'There is no company to set up yet.');
     const settings = await sl.settingsOf(companyId);
     ok(res, { secondLife: settings.secondLife, places: (settings.places || []).map((p: any) => p.name), canWrite: !!scope.canWrite });
 });
@@ -730,7 +730,7 @@ exports.saveSettings = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     needWrite(scope);
     const companyId = await houseOf(scope);
-    if (!companyId) throw fail(404, 'There is no house to set up yet.');
+    if (!companyId) throw fail(404, 'There is no company to set up yet.');
     const settings = await sl.settingsOf(companyId);
     const b = req.body?.secondLife || {};
     const bool = (v: any, d: boolean) => (typeof v === 'boolean' ? v : d);

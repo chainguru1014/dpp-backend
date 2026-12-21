@@ -459,7 +459,7 @@ exports.consumers = wrap(async (req: any, res: any) => {
         const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
         list = list.filter((c: any) => rx.test(c.name) || rx.test(c.email) || rx.test(c.city));
         const users = await User.find({ $or: [{ email: rx }, { name: rx }, { firstName: rx }, { lastName: rx }] }).select('email name firstName lastName').limit(6).lean();
-        users.forEach((u: any) => { if (!map[String(u._id)]) list.push({ key: String(u._id), user_id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || u.email, email: u.email, city: '', rentals: 0, late: 0, kept: 0 }); });
+        users.forEach((u: any) => { if (!map[String(u._id)]) list.push({ key: String(u._id), user_id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '', email: u.email, city: '', rentals: 0, late: 0, kept: 0 }); });
     }
     ok(res, list.slice(0, 30));
 });
@@ -853,7 +853,7 @@ exports.getSettings = wrap(async (req: any, res: any) => {
 exports.saveSettings = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     needWrite(scope);
-    if (!scope.companyId) throw fail(400, 'Please open the settings of one house.');
+    if (!scope.companyId) throw fail(400, 'Please open the settings of one company.');
     const settings = await demo.getSettings(scope.companyId);
     const b = req.body || {};
     const num = (v: any, d: number) => (v == null || isNaN(Number(v)) ? d : Math.max(0, Number(v)));
