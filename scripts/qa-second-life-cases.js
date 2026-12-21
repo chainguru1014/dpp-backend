@@ -86,6 +86,13 @@ const KEEP_REFS = ['RPR-117'];
     const cr = await credits.deleteMany({ user_id: user._id, ref: { $in: goneRefs } });
     await bags.updateMany({ status: 'open' }, { $pull: { items: { ref: { $in: goneRefs } } } });
     await bags.deleteMany({ ref: 'RB-901' });
+    // Old requests from before pieces had codes (no piece) that are still
+    // open would show as a second drop-off: they are cancelled.
+    const legacy = await requests.find({ user_id: user._id, piece_id: null, kind: { $in: ['repair', 'resell', 'recycle'] }, status: { $in: ['new', 'accepted', 'in_progress'] } }).project({ ref: 1 }).toArray();
+    if (legacy.length) {
+        await requests.updateMany({ _id: { $in: legacy.map((r) => r._id) } }, { $set: { status: 'cancelled', stage: 'cancelled', updatedAt: now }, $push: { history: { stage: 'cancelled', status: 'cancelled', note: 'Cancelled for the QA test set-up', by: 'QA', at: now } } });
+        console.log(`Cancelled old open requests: ${legacy.map((r) => r.ref).join(', ')}`);
+    }
     if (goneRefs.length) console.log(`Removed from testing: ${goneRefs.join(', ')}${cr.deletedCount ? ` (and ${cr.deletedCount} credit/voucher)` : ''}`);
 
     // ── Pieces ──
