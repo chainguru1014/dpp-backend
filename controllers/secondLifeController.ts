@@ -700,11 +700,13 @@ exports.bagAction = wrap(async (req: any, res: any) => {
         const output = text(req.body?.output, 120) || 'Recycled wool yarn';
         bag.status = 'certified';
         bag.receivedAt = bag.receivedAt || new Date();
-        bag.certificate = { number: await sl.nextCertificate(), at: new Date(), kg, output, text: `${kg} kg made into ${output.toLowerCase()} in ${bag.partnerCity || bag.partner}.` };
-        const docs = await step('recycled', `Made into ${output.toLowerCase()}`);
+        // "Recycled wool yarn" reads "made into wool yarn", not "recycled into recycled …".
+        const made = output.toLowerCase().replace(/^recycled\s+/, '');
+        bag.certificate = { number: await sl.nextCertificate(), at: new Date(), kg, output, text: `${kg} kg made into ${made} in ${bag.partnerCity || bag.partner}.` };
+        const docs = await step('recycled', `Made into ${made}`);
         for (const d of docs) {
-            await pieceLog(d.piece_id, { status: 'recycled' }, { text: `Recycled into ${output.toLowerCase()}`, place: bag.partner, by: bag.partner, ref: bag.ref });
-            tellConsumer(d, 'Your piece was recycled', `${d.productName} was made into ${output.toLowerCase()} by ${bag.partner}. Thank you.`, 'success');
+            await pieceLog(d.piece_id, { status: 'recycled' }, { text: `Recycled into ${made}`, place: bag.partner, by: bag.partner, ref: bag.ref });
+            tellConsumer(d, 'Your piece was recycled', `${d.productName} was made into ${made} by ${bag.partner}. Thank you.`, 'success');
         }
     } else {
         throw fail(400, 'Unknown action.');
