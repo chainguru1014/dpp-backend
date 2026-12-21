@@ -166,17 +166,17 @@ const KEEP_REFS = ['RPR-117'];
     // ── S7: an open Aurèle recycling bag, the newest, with three pieces ──
     const bagItems = [];
     const bagReqs = [
-        ['RCY-901', 'Oatmeal Brushed Wool Sweater', 'Sophie Laurent', 0.7],
-        ['RCY-902', 'Sand Gabardine Trench Coat', 'Lena Hoffmann', 1.2],
-        ['RCY-903', 'Camel Wool-Cashmere Overcoat', 'Matteo Ricci', 1.6],
+        ['RCY-901', 'Oatmeal Brushed Wool Sweater', 'Sophie Laurent', 0.7, 'MA-WS-901'],
+        ['RCY-902', 'Sand Gabardine Trench Coat', 'Lena Hoffmann', 1.2, 'MA-TC-901'],
+        ['RCY-903', 'Camel Wool-Cashmere Overcoat', 'Matteo Ricci', 1.6, 'MA-CO-901'],
     ];
     const bagId = new ObjectId();
-    for (const [ref, productName, who, weight] of bagReqs) {
+    for (const [ref, productName, who, weight, code] of bagReqs) {
         const p = await productOf(AURELE, productName);
         const materials = (p.materialSize?.materials || []).filter((m) => m && m.material).map((m) => (m.percent ? `${m.material} ${m.percent}%` : m.material));
         const r = await requests.insertOne({
             ...blank, ref, kind: 'recycle', stage: 'in_bag', status: 'in_progress', product_id: p._id, company_id: AURELE, productName: p.name,
-            user_id: null, contact: { name: who, email: '', phone: '' }, piece_id: null, code: '', size: '', image: imageOf(p),
+            user_id: null, contact: { name: who, email: '', phone: '' }, piece_id: null, code, size: '', image: imageOf(p),
             handIn: { how: 'boutique', place: BOUTIQUE, day: at(-3, 11) },
             intake: { at: at(-3, 11, 20), by: 'Staff', place: BOUTIQUE, condition: 'Worn', photos: [], note: '' },
             recycle: { bag_id: bagId, bag: 'RB-901', weight, materials, voucher: '', voucherAmount: 0 },
@@ -186,7 +186,7 @@ const KEEP_REFS = ['RPR-117'];
             ],
             createdAt: at(-5, 18), updatedAt: now,
         });
-        bagItems.push({ request_id: r.insertedId, ref, code: '', productName: p.name, image: imageOf(p), weight, materials, at: at(-3, 11, 20), by: 'Staff' });
+        bagItems.push({ request_id: r.insertedId, ref, code, productName: p.name, image: imageOf(p), weight, materials, at: at(-3, 11, 20), by: 'Staff' });
     }
     await bags.insertOne({
         _id: bagId, ref: 'RB-901', company_id: AURELE, place: BOUTIQUE, partner: 'Rifibra, Prato', partnerCity: 'Prato', capacity: 25, status: 'open',
