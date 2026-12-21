@@ -38,7 +38,9 @@ const euro = (n: number) => `€${Number(n || 0).toLocaleString('en-GB')}`;
 const fmtDay = (d: any) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
 /** Older requests (from the product page) have no stage: work it out. */
-const stageOf = (r: any) => r.stage || ({
+// Older recycle requests accepted on the product page were never put in a
+// bag: they still have to be handed in.
+const stageOf = (r: any) => r.stage || (r.kind === 'recycle' && ['accepted', 'in_progress'].includes(r.status) ? 'requested' : null) || ({
     new: 'requested', accepted: 'received',
     in_progress: r.kind === 'repair' ? 'in_repair' : r.kind === 'recycle' ? 'in_bag' : 'received',
     completed: r.kind === 'repair' ? 'collected' : r.kind === 'resell' ? 'paid' : 'recycled',
@@ -346,6 +348,7 @@ exports.listRequests = wrap(async (req: any, res: any) => {
         // Older requests without a stage, by their status.
         const statuses = Array.from(new Set(list.map((s) => sl.STATUS_OF[s]).filter(Boolean)));
         if (statuses.length) query.$or.push({ stage: { $in: ['', null] }, status: { $in: statuses } });
+        if (list.includes('requested')) query.$or.push({ stage: { $in: ['', null] }, kind: 'recycle', status: { $in: ['accepted', 'in_progress'] } });
     } else if (req.query.open === 'true') {
         query.$or = [{ stage: { $nin: [...DONE, '', null] } }, { stage: { $in: ['', null] }, status: { $in: ['new', 'accepted', 'in_progress'] } }];
     }
@@ -549,12 +552,16 @@ exports.listPieces = wrap(async (req: any, res: any) => {
         OwnedPiece.aggregate([{ $match: { ...inScope(scope), status: { $in: ['house', 'listed', 'sold'] } } }, { $group: { _id: '$status', n: { $sum: 1 } } }])
     ]);
     const products = await Product.find({ _id: { $in: Array.from(new Set(items.map((i: any) => String(i.product_id)))) } }).select('price').lean();
-    const settings = scope.companyId ? await sl.settingsOf(scope.companyId) : null;
+    // A super admin sees every house: read each piece's own house settings.
+    const houses: string[] = Array.from(new Set<string>(items.map((i: any) => String(i.company_id || scope.companyId || '')).filter(Boolean)));
+    const settingsBy: any = {};
+    await Promise.all(houses.map(async (h) => { settingsBy[h] = await sl.settingsOf(h); }));
     const c: any = {};
     counts.forEach((x: any) => { c[x._id] = x.n; });
     ok(res, {
         items: items.map((i: any) => {
             const retail = Number(products.find((p: any) => String(p._id) === String(i.product_id))?.price) || i.price || 0;
+            const settings = settingsBy[String(i.company_id || scope.companyId || '')];
             return { ...i, retail, suggested: settings ? sl.resaleFor(settings, retail, i.grade || 'Very good').listing : 0 };
         }),
         counts: c, canWrite: !!scope.canWrite
