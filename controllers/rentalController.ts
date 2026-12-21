@@ -217,7 +217,7 @@ exports.resolveUnits = wrap(async (req: any, res: any) => {
     });
     const list = Array.from(keys);
     const units = await RentalUnit.find({ ...inScope(scope), $or: [{ code: { $in: list } }, { epc: { $in: list } }] })
-        .select('code epc productName image size place spot status condition rental_id batch_id').lean();
+        .select('code epc productName image size place spot status condition rental_id batch_id delivery').lean();
     const found: Record<string, any> = {};
     raw.forEach((v) => {
         const up = v.toUpperCase();
