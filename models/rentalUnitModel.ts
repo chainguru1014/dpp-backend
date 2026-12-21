@@ -5,6 +5,9 @@ const mongoose = require("mongoose");
 // the cleaner; every such step is kept in `history`.
 const rentalUnitSchema = new mongoose.Schema({
     code: { type: String, required: true, unique: true },
+    // The RFID tag sewn into the piece (EPC), when it has one: staff can read
+    // it with an RFID reader instead of scanning the label.
+    epc: { type: String, default: undefined, index: true, sparse: true },
     company_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
     product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true, index: true },
     productName: { type: String, default: '' },

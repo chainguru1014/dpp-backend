@@ -201,6 +201,32 @@ exports.listUnits = wrap(async (req: any, res: any) => {
     ok(res, { items: items.slice(skip, skip + limit), total });
 });
 
+// Which pieces are these? Scanned label texts (the code, or a link ending in
+// it) and RFID tags (EPC) to the house's pieces, for the staff scan pages.
+exports.resolveUnits = wrap(async (req: any, res: any) => {
+    const scope = await scopeOf(req);
+    const raw: string[] = (Array.isArray(req.body?.values) ? req.body.values : []).slice(0, 200).map((v: any) => text(v, 300)).filter(Boolean);
+    const keys = new Set<string>();
+    raw.forEach((v) => {
+        const up = v.toUpperCase();
+        keys.add(up);
+        const tail = up.split(/[/?#=]/).filter(Boolean).pop();
+        if (tail) keys.add(tail);
+        const m = up.match(/[A-Z]{2,3}-[A-Z]{2,3}-\d{2,4}/);
+        if (m) keys.add(m[0]);
+    });
+    const list = Array.from(keys);
+    const units = await RentalUnit.find({ ...inScope(scope), $or: [{ code: { $in: list } }, { epc: { $in: list } }] })
+        .select('code epc productName image size place spot status condition rental_id batch_id').lean();
+    const found: Record<string, any> = {};
+    raw.forEach((v) => {
+        const up = v.toUpperCase();
+        const u = units.find((x: any) => up === x.code || up === x.epc || up.includes(x.code) || (x.epc && up.includes(x.epc)));
+        if (u) found[v] = u.code;
+    });
+    ok(res, { units, found });
+});
+
 exports.getUnit = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     const unit = await findByKey(RentalUnit, req.params.key, inScope(scope), 'code');
@@ -281,6 +307,13 @@ exports.updateUnit = wrap(async (req: any, res: any) => {
         unit.history.push({ text: `Problem reported: ${text(req.body.kind, 40) || t.slice(0, 60)}`, place: unit.place, by, at: now });
         if (req.body.toRepair && ['available', 'inspection', 'cleaning'].includes(unit.status)) unit.status = 'repair';
         notifyCompany(unit.company_id, `Problem with ${unit.code}`, `${by}: ${t}`, { unitCode: unit.code });
+    } else if (action === 'send_care') {
+        // Staff put a piece on the cleaning or repair rail (S15).
+        const kind = req.body.kind === 'repair' ? 'repair' : 'cleaning';
+        if (!['available', 'inspection', 'cleaning', 'repair'].includes(unit.status)) throw fail(409, 'This piece is out on a rental now.', { code: 'busy' });
+        unit.status = kind;
+        unit.spot = kind === 'cleaning' ? 'Cleaning rail' : 'Repair rail';
+        unit.history.push({ text: kind === 'cleaning' ? 'Put on the cleaning rail' : 'Put on the repair rail', place: unit.place, by, at: now });
     } else if (action === 'ask_retire') {
         unit.history.push({ text: 'Asked to retire', place: unit.place, by, at: now });
         notifyCompany(unit.company_id, `Retire ${unit.code}?`, `${by} asks to retire ${unit.productName} ${unit.code}: ${text(req.body.reason, 300)}`, { unitCode: unit.code });

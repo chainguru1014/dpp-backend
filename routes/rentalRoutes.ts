@@ -26,6 +26,7 @@ router.put('/settings', staff, RentalController.saveSettings);
 
 router.get('/units', staff, RentalController.listUnits);
 router.post('/units', staff, RentalController.addUnits);
+router.post('/units/resolve', staff, RentalController.resolveUnits);
 router.get('/units/:key', staff, RentalController.getUnit);
 router.put('/units/:key', staff, RentalController.updateUnit);
 
