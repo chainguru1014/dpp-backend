@@ -288,6 +288,9 @@ exports.updateProduct = async(req: any, res: any, next: any) => {
         if (product.is_deleted) {
             return next(new AppError(404, 'fail', "Product does not exists."), req, res, next);
         }
+        if (req.companyScope?.companyId && String(product.company_id) !== String(req.companyScope.companyId)) {
+            return next(new AppError(403, 'fail', 'This product belongs to another company.'), req, res, next);
+        }
 
         const categoryError = await applyItemCategory(req.body, { isCreate: false, currentCategory: product.itemCategory });
         if (categoryError) {
@@ -448,6 +451,8 @@ exports.addProduct = async(req: any, res: any, next: any) => {
     try {
 
         let product = req.body;
+        // Always the signed-in company's own product (2026-12-21).
+        if (req.companyScope?.companyId) product.company_id = req.companyScope.companyId;
         product.total_minted_amount = 0;
         // The product shows its company's brand (one brand per company).
         await applyCompanyBrand(product, product.company_id);

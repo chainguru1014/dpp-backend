@@ -2,11 +2,13 @@ const express = require('express');
 const router = express.Router();
 const RentalController = require('../controllers/rentalController');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
+const { blockSuperWrites } = require('../utils/companyScope');
 
 // Rentals (see controllers/rentalController). Consumers rent and follow their
 // own rentals; houses and their staff manage pieces, rentals, cleaning and
 // stock counts of their company.
-router.use(protect);
+// The super admin sees every house's work but changes none of it (2026-12-21).
+router.use(protect, blockSuperWrites);
 
 // Consumers
 router.get('/offer/:productId', restrictTo('User'), RentalController.offer);

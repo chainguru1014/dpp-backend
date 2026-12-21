@@ -2,9 +2,11 @@ const express = require('express');
 const router = express.Router();
 const SL = require('../controllers/secondLifeController');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
+const { blockSuperWrites } = require('../utils/companyScope');
 
 // Second life: repair, resell and recycle (see controllers/secondLifeController).
-router.use(protect);
+// The super admin sees every house's work but changes none of it (2026-12-21).
+router.use(protect, blockSuperWrites);
 
 // Consumers
 const user = restrictTo('User');

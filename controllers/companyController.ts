@@ -193,12 +193,13 @@ exports.addCompany = async(req: any, res: any, next: any) => {
 const resolveProcessStepsActor = async (req: any) => {
     if (req.user.actorKind === 'Company') {
         const company = await Company.findById(req.user.id);
-        // The super admin sets the workflows of any brand company
-        // (?companyId= on the request, or companyId in the body).
+        // The super admin sees the workflows, brand details and page design of
+        // any company (?companyId= or companyId in the body) but changes none
+        // of them: only the company's own Supervisor does (2026-12-21).
         const target = String(req.query?.companyId || req.body?.companyId || '');
         if (company?.role === 'super' && target && require('mongoose').Types.ObjectId.isValid(target)) {
             const other = await Company.findById(target);
-            return { company: other, canWrite: !!other, canWriteSteps: !!other };
+            return { company: other, canWrite: false, canWriteSteps: false, readOnly: true };
         }
         // A platform super-admin (role: 'super') still owns its own company
         // doc/products (see employeeController's cross-company visibility for
