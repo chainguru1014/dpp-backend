@@ -47,6 +47,11 @@ router.post('/face/login', otpVerifyLimiter, AuthController.faceLogin);
 // Signed in: register (or replace) your face for Face login.
 router.post('/face/enroll', protect, AuthController.faceEnroll);
 router.post('/avatar', protect, AuthController.setAvatar);
+// Their own profile on the admin site: name, pictures, password.
+const ProfileController = require('../controllers/profileController');
+router.get('/my-profile', protect, ProfileController.getMyProfile);
+router.put('/my-profile', protect, ProfileController.updateMyProfile);
+router.post('/my-password', otpVerifyLimiter, protect, ProfileController.changeMyPassword);
 // This device: known? (Start shows Login if so, else the register flow.)
 router.get('/device/:deviceId', AuthController.deviceStatus);
 router.post('/device', protect, AuthController.registerDevice);

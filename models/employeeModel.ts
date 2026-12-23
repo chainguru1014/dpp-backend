@@ -114,6 +114,10 @@ const employeeSchema = new mongoose.Schema({
     avatar: {
         type: String
     },
+    // Cover image on their admin-site profile (bare filename, 2026-12-23).
+    cover: {
+        type: String
+    },
     // Set once their face is stored in CompreFace (subject "employee-<id>"),
     // which lets them sign in with Face login.
     faceEnrolledAt: {

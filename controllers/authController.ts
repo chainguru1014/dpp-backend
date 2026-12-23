@@ -1205,10 +1205,12 @@ exports.previewPasswordLogin = async (req: any, res: any, next: any) => {
         if (!email || !password) return res.status(400).json({ status: 'fail', message: 'Please enter your email and password.' });
         const bad = () => res.status(401).json({ status: 'fail', code: 'badLogin', message: 'The email or password is not right.' });
         if (role === 'admin') {
-            const want = String(process.env.DEFAULT_STAFF_PASSWORD || '');
-            if (email !== PREVIEW_ACCOUNTS.admin || !want || password !== want) return bad();
-            const company = await Company.findOne({ email });
+            if (email !== PREVIEW_ACCOUNTS.admin) return bad();
+            const company = await Company.findOne({ email }).select('+passwordHash');
             if (!company) return bad();
+            // Their own password once set on the profile page, else the shared one.
+            const want = String(process.env.DEFAULT_STAFF_PASSWORD || '');
+            if (company.passwordHash ? !verifyPassword(password, company.passwordHash) : (!want || password !== want)) return bad();
             const token = signJwt({ id: company._id, name: company.name, actorKind: 'Company' });
             return res.status(200).json({ status: 'success', token, user: buildCompanyResponse(company), actorKind: 'Company', message: 'Login successful' });
         }

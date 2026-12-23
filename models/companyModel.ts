@@ -20,6 +20,12 @@ const companySchema = new mongoose.Schema({
         type: String,
         required: false
     },
+    // The super admin's own password, set on their profile page (utils/password,
+    // scrypt; 2026-12-23). Unset: the shared starting password still works.
+    passwordHash: {
+        type: String,
+        select: false
+    },
     email: {
         type: String,
         unique: true,
