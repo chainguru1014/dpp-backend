@@ -112,7 +112,7 @@ exports.my = wrap(async (req: any, res: any) => {
     await sl.ensureMyPieces(user);
     const [pieces, requests, credits] = await Promise.all([
         OwnedPiece.find({ $or: [{ user_id: user._id }, { formerUsers: user._id }] }).select('-history').sort({ boughtAt: -1 }).lean(),
-        CircularRequest.find({ user_id: user._id, kind: { $in: KINDS } }).sort({ createdAt: -1 }).limit(100).lean(),
+        CircularRequest.find({ user_id: user._id, kind: { $in: KINDS } }).sort({ updatedAt: -1 }).limit(100).lean(),
         ConsumerCredit.find({ user_id: user._id }).sort({ createdAt: -1 }).lean()
     ]);
     const out = pieces.map((p: any) => {
@@ -360,7 +360,7 @@ exports.listRequests = wrap(async (req: any, res: any) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 40));
     const skip = Math.max(0, Number(req.query.skip) || 0);
     const [docs, total, grouped] = await Promise.all([
-        CircularRequest.find(query).sort(req.query.order === 'recent' ? { createdAt: -1, _id: -1 } : { updatedAt: -1 }).skip(skip).limit(limit).populate({ path: 'company_id', select: 'name' }).lean(),
+        CircularRequest.find(query).sort({ updatedAt: -1, _id: -1 }).skip(skip).limit(limit).populate({ path: 'company_id', select: 'name' }).lean(),
         CircularRequest.countDocuments(query),
         CircularRequest.aggregate([{ $match: base }, { $group: { _id: { kind: '$kind', stage: '$stage', status: '$status' }, n: { $sum: 1 } } }])
     ]);
@@ -629,7 +629,7 @@ exports.listBags = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     const bags = await RecycleBag.find(inScope(scope)).sort({ status: 1, createdAt: -1 }).limit(60).lean();
     const order: any = { open: 0, sent: 1, received: 2, certified: 3 };
-    if (req.query.order === 'recent') bags.sort((a: any, b: any) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    if (req.query.order === 'recent') bags.sort((a: any, b: any) => +new Date(b.updatedAt || b.createdAt) - +new Date(a.updatedAt || a.createdAt));
     else bags.sort((a: any, b: any) => (order[a.status] - order[b.status]) || (+new Date(b.createdAt) - +new Date(a.createdAt)));
     const year = new Date(new Date().getFullYear(), 0, 1);
     const kgOf = (b: any) => b.items.reduce((s: number, i: any) => s + (i.weight || 0), 0);

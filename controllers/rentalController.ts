@@ -186,7 +186,7 @@ exports.listUnits = wrap(async (req: any, res: any) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 30));
     const skip = Math.max(0, Number(req.query.skip) || 0);
     // Newest activity first, so the list mixes every status (design A03).
-    let items = await RentalUnit.find(filter).sort({ 'lastScan.at': -1, updatedAt: -1 })
+    let items = await RentalUnit.find(filter).sort(req.query.order === 'recent' ? { updatedAt: -1, _id: -1 } : { 'lastScan.at': -1, updatedAt: -1 })
         .populate({ path: 'rental_id', select: 'ref consumer status until from' })
         .select('-history').lean();
     items = items.map((u: any) => {
@@ -395,7 +395,8 @@ exports.listRentals = wrap(async (req: any, res: any) => {
     // The admin panel lists the newest first (client 2026-12-21: recent on
     // top, old at the bottom); the staff app keeps the order of the work.
     const recent = req.query.order === 'recent';
-    const sort: any = recent ? { createdAt: -1, _id: -1 } : tab === 'completed' || tab === 'ended' || tab.endsWith('_done') ? { until: -1 } : tab === 'requests' ? { createdAt: 1 } : tab === 'handovers' ? { from: 1 } : { until: 1 };
+    // Recent = the latest change on top (client 2026-12-23), not the newest made.
+    const sort: any = recent ? { updatedAt: -1, _id: -1 } : tab === 'completed' || tab === 'ended' || tab.endsWith('_done') ? { until: -1 } : tab === 'requests' ? { createdAt: 1 } : tab === 'handovers' ? { from: 1 } : { until: 1 };
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 30));
     const skip = Math.max(0, Number(req.query.skip) || 0);
     const [items, total] = await Promise.all([
@@ -680,7 +681,7 @@ exports.listBatches = wrap(async (req: any, res: any) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 30));
     const skip = Math.max(0, Number(req.query.skip) || 0);
     const [items, total, waiting, settingsList] = await Promise.all([
-        CleaningBatch.find(filter).sort(req.query.order === 'recent' ? { createdAt: -1, _id: -1 } : tab === 'done' ? { completedAt: -1 } : { status: -1, backBy: 1 }).skip(skip).limit(limit).lean(),
+        CleaningBatch.find(filter).sort(req.query.order === 'recent' ? { updatedAt: -1, _id: -1 } : tab === 'done' ? { completedAt: -1 } : { status: -1, backBy: 1 }).skip(skip).limit(limit).lean(),
         CleaningBatch.countDocuments(filter),
         RentalUnit.find({ ...inScope(scope), status: { $in: ['cleaning', 'repair'] }, batch_id: null }).select('code productName size place image condition status').lean(),
         RentalSettings.find(inScope(scope)).select('partners places fees').lean()
