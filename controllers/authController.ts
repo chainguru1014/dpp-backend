@@ -1178,6 +1178,48 @@ exports.previewLogin = async (req: any, res: any, next: any) => {
     }
 };
 
+// Until release (client 2026-12-22): the admin site's sign-in asks for an
+// email and password after the role is chosen, filled in with that role's
+// test account. GET /auth/preview-accounts gives those defaults; only while
+// PREVIEW_AUTO_LOGIN=on (the password lives only in the server's .env).
+const previewOn = () => String(process.env.PREVIEW_AUTO_LOGIN || '').toLowerCase() === 'on';
+exports.previewAccounts = async (req: any, res: any) => {
+    res.set('Cache-Control', 'no-store');
+    if (!previewOn()) return res.status(200).json({ status: 'success', data: {} });
+    const password = String(process.env.DEFAULT_STAFF_PASSWORD || '');
+    const data: any = {};
+    ['admin', 'supervisor', 'employee'].forEach((r) => { data[r] = { email: PREVIEW_ACCOUNTS[r], password }; });
+    return res.status(200).json({ status: 'success', data });
+};
+
+// POST /auth/preview-password-login { role, email, password } — the admin
+// site's form. Supervisor / Employee: the staff account's own password, as
+// Staff Sign In. Admin: the test admin account only, with the default
+// password (platform accounts otherwise sign in with an email code).
+exports.previewPasswordLogin = async (req: any, res: any, next: any) => {
+    try {
+        if (!previewOn()) return res.status(404).json({ status: 'fail', code: 'previewOff', message: 'Not available.' });
+        const role = String(req.body?.role || '');
+        const email = normalizeEmail(req.body?.email);
+        const password = String(req.body?.password || '');
+        if (!email || !password) return res.status(400).json({ status: 'fail', message: 'Please enter your email and password.' });
+        const bad = () => res.status(401).json({ status: 'fail', code: 'badLogin', message: 'The email or password is not right.' });
+        if (role === 'admin') {
+            const want = String(process.env.DEFAULT_STAFF_PASSWORD || '');
+            if (email !== PREVIEW_ACCOUNTS.admin || !want || password !== want) return bad();
+            const company = await Company.findOne({ email });
+            if (!company) return bad();
+            const token = signJwt({ id: company._id, name: company.name, actorKind: 'Company' });
+            return res.status(200).json({ status: 'success', token, user: buildCompanyResponse(company), actorKind: 'Company', message: 'Login successful' });
+        }
+        const employee = await findActiveEmployeeByEmail(email, '+passwordHash');
+        if (!employee || !employee.passwordHash || !verifyPassword(password, employee.passwordHash)) return bad();
+        return await sendEmployeeAuthResponse(employee, req, res);
+    } catch (error) {
+        next(error);
+    }
+};
+
 // DELETE /auth/account — the signed-in shopper or staff member deletes their
 // own account (App Store guideline 5.1.1(v): an app that lets people create
 // an account must let them delete it in the app). Personal data is removed;

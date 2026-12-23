@@ -38,6 +38,8 @@ router.get('/staff/companies', AuthController.staffCompanies);
 // (only when PREVIEW_AUTO_LOGIN=on in .env).
 router.post('/preview-login', otpVerifyLimiter, AuthController.previewLogin);
 router.get('/preview-staff-password', AuthController.previewStaffPassword);
+router.get('/preview-accounts', AuthController.previewAccounts);
+router.post('/preview-password-login', otpVerifyLimiter, AuthController.previewPasswordLogin);
 // Face sign-in (self-hosted CompreFace). Signup creates an account, so it
 // shares the OTP request limiter's tight budget.
 router.post('/face/signup', otpRequestLimiter, AuthController.faceSignup);
