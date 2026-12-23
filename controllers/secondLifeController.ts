@@ -485,6 +485,8 @@ exports.requestAction = wrap(async (req: any, res: any) => {
         setStage(doc, 'at_atelier', `Sent to ${atelier} (${doc.repair.bag})`, by);
         await pieceLog(doc.piece_id, {}, { text: 'Sent to the atelier', place: atelier, by, ref: doc.ref });
     } else if (action === 'quote') {
+        // Prices are a Supervisor's decision (client 2026-12-23).
+        needWrite(scope);
         need(['repair'], ['received', 'at_atelier']);
         const items = (Array.isArray(b.items) ? b.items : []).slice(0, 10).map((i: any) => ({ text: text(i.text, 120), price: Math.max(0, num(i.price)) })).filter((i: any) => i.text);
         if (!items.length) throw fail(400, 'Please add what will be repaired and its price.');
@@ -595,6 +597,8 @@ exports.pieceAction = wrap(async (req: any, res: any) => {
     const action = text(req.body?.action, 20);
     const by = actorName(req);
     if (action === 'list') {
+        // Setting the price: a Supervisor (client 2026-12-23); any staff may mark it sold.
+        needWrite(scope);
         if (!['house', 'listed'].includes(piece.status)) throw fail(409, 'Only pieces bought back can be listed.');
         const price = Math.round(num(req.body.price));
         if (price <= 0) throw fail(400, 'Please enter the price.');
