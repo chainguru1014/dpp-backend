@@ -548,7 +548,10 @@ exports.rentalAction = wrap(async (req: any, res: any) => {
             const free = await freeUnits(rental.company_id, it.product_id, it.size, rental.from, rental.until, rental._id);
             const wanted = chosen[i] || chosen[it.size];
             let unit = wanted ? free.find((u: any) => String(u._id) === String(wanted) || u.code === wanted) : null;
-            if (!unit) unit = free.find((u: any) => u.status === 'available' && u.place === rental.pickup.place) || free.find((u: any) => u.status === 'available') || free[0];
+            // A free piece first, then one still in the house; a piece out at
+            // the cleaning partner (in a batch) only when nothing else is left
+            // (2026-12-24: an approval took a piece of a sent batch).
+            if (!unit) unit = free.find((u: any) => u.status === 'available' && u.place === rental.pickup.place) || free.find((u: any) => u.status === 'available') || free.find((u: any) => !u.batch_id) || free[0];
             if (!unit) throw fail(409, `${it.productName}, ${it.size} is not free on these dates.`, { code: 'notFree' });
             it.unit_id = unit._id;
             it.code = unit.code;
