@@ -227,6 +227,26 @@ exports.resolveUnits = wrap(async (req: any, res: any) => {
     ok(res, { units, found });
 });
 
+/** A code the staff's own house does not know: does another house have it?
+ *  Only the house's name and what the code is come back (client 2026-12-24:
+ *  testers signed in to the wrong house saw "Code not registered"). */
+exports.whose = wrap(async (req: any, res: any) => {
+    const scope = await scopeOf(req);
+    const up = text(req.body?.value, 120).toUpperCase();
+    if (!up) return ok(res, { found: false });
+    const CircularRequest = require('../models/circularRequestModel');
+    const other = scope.companyId ? { company_id: { $ne: scope.companyId } } : {};
+    const tail = up.split(/[/?#=]/).filter(Boolean).pop() || up;
+    const [rental, unit, request] = await Promise.all([
+        /^RN-\d+$/.test(tail) ? Rental.findOne({ ...other, ref: tail }).select('company_id status').lean() : null,
+        RentalUnit.findOne({ ...other, $or: [{ code: tail }, { epc: up }] }).select('company_id status').lean(),
+        /^(RPR|RSL|RCY)-\d+/.test(tail) ? CircularRequest.findOne({ ...other, ref: tail.split('/')[0] }).select('company_id stage').lean() : null
+    ]);
+    const hit: any = rental || unit || request;
+    if (!hit?.company_id) return ok(res, { found: false });
+    ok(res, { found: true, kind: rental ? 'rental' : unit ? 'piece' : 'request', house: await demo.houseNameOf(hit.company_id) });
+});
+
 exports.getUnit = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     const unit = await findByKey(RentalUnit, req.params.key, inScope(scope), 'code');
