@@ -406,6 +406,13 @@ const tabFilter = (tab: string) => {
         case 'handovers': return { status: { $in: ['approved', 'ready'] } };
         case 'handovers_done': return { status: { $in: OUT.concat(['inspection', 'completed']) }, 'handover.at': { $gte: new Date(now.getTime() - 7 * DAY) } };
         case 'returns': return { $or: [{ status: 'return_planned' }, { status: 'active', until: { $lt: new Date(today.getTime() + 2 * DAY) } }] };
+        // The admin figures, so a click lists exactly the rentals counted
+        // (client 2026-12-24); the same rules as the summary below.
+        case 'handovers_today': return { status: { $in: ['approved', 'ready'] }, from: { $lt: new Date(today.getTime() + DAY) } };
+        case 'returns_today': return { status: { $in: OUT }, until: { $gte: today, $lt: new Date(today.getTime() + DAY) } };
+        case 'overdue': return { status: { $in: OUT }, until: { $lt: now } };
+        case 'inspection': return { status: 'inspection' };
+        case 'due7': return { status: { $in: OUT }, until: { $gte: now, $lt: new Date(today.getTime() + 8 * DAY) } };
         case 'returns_done': return { status: { $in: ['inspection', 'completed'] }, 'returnCheck.at': { $gte: new Date(now.getTime() - 7 * DAY) } };
         default: return {};
     }

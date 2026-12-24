@@ -524,7 +524,10 @@ exports.requestAction = wrap(async (req: any, res: any) => {
         setStage(doc, 'offer_sent', `Final offer: ${euro(doc.offer.final)} credit or ${euro(doc.offer.finalMoney)}`, by);
         if (msgOn('offer')) tellConsumer(doc, 'Your final offer is ready', `${doc.productName}: ${euro(doc.offer.final)} as store credit or ${euro(doc.offer.finalMoney)} as money. Please answer in the app.`);
     } else if (action === 'give_back') {
-        need(['resell'], ['returning', 'received', 'offer_sent']);
+        // Also straight from the first check at the counter, before any
+        // offer (client 2026-12-24, S4: "This step does not fit").
+        need(['resell'], ['requested', 'returning', 'received', 'offer_sent']);
+        if (stage === 'requested') doc.intake = { at: new Date(), by, place: text(b.place, 80) || doc.handIn?.place || '', condition: text(b.condition, 80), photos: [], note: text(b.note, 500) };
         setStage(doc, 'returned', 'Given back to the consumer', by);
         await pieceLog(doc.piece_id, { status: 'owned' }, { text: 'Given back to the owner', place: doc.intake?.place || '', by, ref: doc.ref });
         tellConsumer(doc, `${doc.ref}: your piece is back`, `${doc.productName} was given back to you.`);
