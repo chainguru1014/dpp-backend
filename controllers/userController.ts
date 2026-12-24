@@ -446,7 +446,7 @@ exports.updateProfile = async (req: any, res: any, next: any) => {
                 });
             }
             updateData.nickname = String(nickname || '').trim(); // may be blank (client 2026-12-08)
-            updateData.gender = gender === 'male' || gender === 'female' ? gender : undefined;
+            updateData.gender = ['male', 'female', 'other'].includes(gender) ? gender : undefined;
             updateData.birthYear = Number(birthYearStr);
             updateData.country = country;
             if (typeof avatar === 'string' && avatar.trim()) {

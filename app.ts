@@ -83,6 +83,8 @@ const limiter = rateLimit({
     message: 'Too Many Request from this IP, please try again in an hour'
 });
 app.use('/api', limiter);
+// Polite error messages on every screen (EU audit 2026-12-24).
+app.use(require('./utils/politeMessage').politeErrors);
 
 // Body parser, reading data from body into req.body
 app.use(express.json({

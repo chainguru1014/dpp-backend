@@ -140,8 +140,20 @@ exports.myPiece = wrap(async (req: any, res: any) => {
     ]);
     const retail = Number(product?.price) || piece.price || 0;
     const grades = (settings?.secondLife?.resale?.grades || []).map((g: any) => sl.resaleFor(settings, retail, g.name));
+    // A former owner sees the passport up to the day the piece left them,
+    // and nothing about the next owner (GDPR, EU audit 2026-12-24).
+    const pv: any = typeof (piece as any).toObject === 'function' ? (piece as any).toObject() : piece;
+    if (String(pv.user_id || '') !== String(user._id)) {
+        const refs = new Set(requests.filter((r: any) => String(r.user_id) === String(user._id)).map((r: any) => r.ref));
+        const h: any[] = pv.history || [];
+        let end = h.findIndex((x: any) => /^Bought back by /.test(x.text || '') && refs.has(x.ref));
+        if (end < 0) end = h.findIndex((x: any) => /^Bought back by |^Recycled|recycled/i.test(x.text || ''));
+        if (end >= 0) pv.history = h.slice(0, end + 1);
+        delete pv.owner;
+        delete pv.listing;
+    }
     ok(res, {
-        piece, retail, brand: product?.brandInfo?.name || await rental.houseNameOf(piece.company_id),
+        piece: pv, retail, brand: product?.brandInfo?.name || await rental.houseNameOf(piece.company_id),
         materials: sl.materialsOf(product), requests: requests.map(plain), grades,
         places: placesOf(settings),
         services: {

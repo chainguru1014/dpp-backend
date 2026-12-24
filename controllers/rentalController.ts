@@ -65,6 +65,7 @@ const decorate = (r: any, fees?: any) => {
     o.lateFee = o.daysLate * (fees?.late ?? 25);
     o.dueToday = OUT.includes(o.status) && startOfDay().getTime() === startOfDay(new Date(o.until)).getTime();
     o.pickupToday = ['approved', 'ready'].includes(o.status) && startOfDay().getTime() >= startOfDay(new Date(o.from)).getTime();
+    o.pickupLate = ['approved', 'ready'].includes(o.status) && startOfDay().getTime() > startOfDay(new Date(o.from)).getTime();
     return o;
 };
 
