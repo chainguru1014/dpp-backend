@@ -247,6 +247,14 @@ exports.whose = wrap(async (req: any, res: any) => {
     ok(res, { found: true, kind: rental ? 'rental' : unit ? 'piece' : 'request', house: await demo.houseNameOf(hit.company_id) });
 });
 
+/** How many of the house's pieces carry an RFID/NFC tag: with none, the
+ *  staff scan pages offer the camera and typing only (2026-12-24). */
+exports.tags = wrap(async (req: any, res: any) => {
+    const scope = await scopeOf(req);
+    const tagged = await RentalUnit.countDocuments({ ...inScope(scope), epc: { $nin: [null, ''] }, status: { $ne: 'retired' } });
+    ok(res, { tagged });
+});
+
 exports.getUnit = wrap(async (req: any, res: any) => {
     const scope = await scopeOf(req);
     const unit = await findByKey(RentalUnit, req.params.key, inScope(scope), 'code');
