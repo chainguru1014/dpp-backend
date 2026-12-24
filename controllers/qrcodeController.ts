@@ -591,7 +591,9 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         // which users / products match), so they run before the joins:
         // the same rows as matching after joining every scan (2026-12-11).
         const filterStages: any[] = [];
-        const usersMatching = async (rx: RegExp) => (await User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id').lean()).map((u: any) => u._id);
+        // By name only: brands never see or search consumers' emails (GDPR
+        // data minimisation, EU audit 2026-12-24).
+        const usersMatching = async (rx: RegExp) => (await User.find({ name: rx }).select('_id').lean()).map((u: any) => u._id);
         if (reaction === 'like' || reaction === 'dislike' || reaction === 'buy') {
             const pairs = await ProductReaction.find({ reaction }).select('user_id product_id').lean();
             filterStages.push({ $match: pairs.length
@@ -613,7 +615,7 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
             const rx = new RegExp(safe, 'i');
             filterStages.push({
                 $match: {
-                    $or: [{ 'location.city': rx }, { 'location.region': rx }, { 'location.country': rx }, { ip: rx }]
+                    $or: [{ 'location.city': rx }, { 'location.region': rx }, { 'location.country': rx }]
                 }
             });
         }
@@ -630,7 +632,7 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
                     $or: [
                         { user_id: { $in: qUsers } },
                         { product_id: { $in: qProducts } },
-                        { ip: rx }, { 'location.city': rx }, { 'location.country': rx },
+                        { 'location.city': rx }, { 'location.country': rx },
                         { pmc_code: rx }
                     ]
                 }
@@ -641,12 +643,12 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         // rows, order and total as before.
         const pageProject = {
             $project: {
-                _id: 1, scanned_at: 1, source: 1, ip: 1, location: 1,
+                _id: 1, scanned_at: 1, source: 1, location: 1,
                 security_verified: 1, security_qrcode_id: 1, qrcode_id: 1, pmc_code: 1,
                 identifier_type: 1,
                 like: 1, dislike: 1, buy: 1,
                 user: {
-                    _id: '$user._id', name: '$user.name', email: '$user.email',
+                    _id: '$user._id', name: '$user.name',
                     userType: '$user.userType', country: '$user.country'
                 },
                 product: { _id: '$product._id', name: '$product.name', model: '$product.model' }
@@ -672,6 +674,18 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         const result = await ScanRecord.aggregate(pipeline);
         const data = result[0]?.data || [];
         const total = result[0]?.total?.[0]?.count || 0;
+        // No email or IP address leaves the server here (GDPR, EU audit
+        // 2026-12-24): a consumer is shown by name and a private consumer
+        // ID, the same for all their scans but not their account id.
+        const crypto = require('crypto');
+        for (const r of data) {
+            if (r.user && r.user._id) {
+                r.user.ref = crypto.createHmac('sha256', String(process.env.JWT_SECRET || 'dpp'))
+                    .update(String(r.user._id)).digest('hex').slice(0, 6).toUpperCase();
+                delete r.user._id;
+            } else if (r.user && !r.user._id) r.user = null;
+            if (r.location) { delete r.location.ip; delete r.location.lat; delete r.location.lng; }
+        }
 
         return res.status(200).json({ status: 'success', total, page: pageNum, limit: limitNum, data });
     } catch (error) {

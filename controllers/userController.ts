@@ -445,6 +445,10 @@ exports.updateProfile = async (req: any, res: any, next: any) => {
                     message: 'Client requires birthYear (4-digit year) and country'
                 });
             }
+            // 16 or over (Terms; GDPR Art. 8, EU audit 2026-12-24).
+            if (Number(birthYearStr) > new Date().getFullYear() - 16) {
+                return res.status(400).json({ status: 'fail', message: 'The app is for people aged 16 or over.' });
+            }
             updateData.nickname = String(nickname || '').trim(); // may be blank (client 2026-12-08)
             updateData.gender = ['male', 'female', 'other'].includes(gender) ? gender : undefined;
             updateData.birthYear = Number(birthYearStr);

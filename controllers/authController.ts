@@ -554,6 +554,10 @@ exports.completeProfile = async (req: any, res: any, next: any) => {
                     message: 'Client requires birthYear (4-digit year) and country'
                 });
             }
+            // 16 or over (Terms; GDPR Art. 8, EU audit 2026-12-24).
+            if (birthYearNum > new Date().getFullYear() - 16) {
+                return res.status(400).json({ status: 'fail', message: 'The app is for people aged 16 or over.' });
+            }
         } else if (userType === 'agent') {
             // GDPR data minimisation (2026-12-17): region, gender and date of
             // birth are optional; many EU addresses have no region.
