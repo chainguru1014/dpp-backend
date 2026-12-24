@@ -10,6 +10,7 @@
  * B  CB-901: a batch for Atelier Pulito, picked up today, not sent yet
  * C  CB-902: a batch at Atelier Pulito, due back today
  * D  CB-903: a batch at Atelier Pulito with one piece the cleaner kept
+ * E  batches other tests made but never sent are cleared, so only these show
  *
  * Only these pieces and batches change; nothing else is touched.
  */
@@ -59,6 +60,16 @@ const at = (days, hour) => { const d = new Date(); d.setHours(hour, 0, 0, 0); re
         console.log(keep.length ? `${m.ref}: case pieces taken out` : `${m.ref}: removed (made from the case pieces)`);
     }
     await units.updateMany({ company_id: COMPANY, code: { $in: all } }, { $set: { status: 'available', place: HOME, batch_id: null, condition: 'Very good' } });
+    // E: what earlier test runs left (2026-12-24): batches made but never
+    // sent, and pieces back from a rental still waiting for a batch, so the
+    // Cleaning list shows only the four cases. Their pieces are clean again.
+    const left = await batches.find({ company_id: COMPANY, ref: { $nin: REFS }, status: 'to_send' }).toArray();
+    for (const m of left) {
+        await units.updateMany({ _id: { $in: m.items.map((i) => i.unit_id) }, batch_id: m._id, rental_id: null }, { $set: { status: 'available', place: HOME, spot: '', batch_id: null } });
+        await batches.deleteOne({ _id: m._id });
+    }
+    const rail = await units.updateMany({ company_id: COMPANY, code: { $nin: all }, status: 'cleaning', batch_id: null, rental_id: null }, { $set: { status: 'available', spot: '' } });
+    if (left.length || rail.modifiedCount) console.log(`Cleared: ${left.map((m) => m.ref).join(', ') || 'no batches'}; ${rail.modifiedCount} pieces off the cleaning rail`);
 
     const item = (code, extra = {}) => {
         const u = byCode[code];
