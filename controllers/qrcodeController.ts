@@ -531,8 +531,10 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
         if (source === 'scan' || source === 'visit') match.source = source;
         if (from || to) {
             match.scanned_at = {};
-            if (from) match.scanned_at.$gte = new Date(String(from));
-            if (to) { const d = new Date(String(to)); d.setHours(23, 59, 59, 999); match.scanned_at.$lte = d; }
+            // Days in the viewer's time zone (?tz), as the dashboard counts them.
+            const tzMs = (Number.isFinite(Number(req.query?.tz)) && Math.abs(Number(req.query?.tz)) <= 14 * 60 ? Number(req.query?.tz) : 0) * 60000;
+            if (from) match.scanned_at.$gte = new Date(new Date(String(from)).getTime() + tzMs);
+            if (to) { const d = new Date(String(to)); d.setHours(23, 59, 59, 999); match.scanned_at.$lte = new Date(d.getTime() + tzMs); }
         }
         if (security === 'verified') match.security_verified = true;
         else if (security === 'failed') match.security_verified = false;

@@ -49,8 +49,10 @@ exports.getInsights = async (req: any, res: any, next: any) => {
         const match: any = { scanned_at: { $gte: since }, product_id: { $in: productIds } };
         const from = req.query?.from ? new Date(String(req.query.from)) : null;
         const to = req.query?.to ? new Date(String(req.query.to)) : null;
-        if (from && !Number.isNaN(from.getTime())) match.scanned_at.$gte = from;
-        if (to && !Number.isNaN(to.getTime())) { to.setHours(23, 59, 59, 999); match.scanned_at.$lte = to; }
+        // Days in the viewer's time zone (?tz), as the dashboard counts them.
+        const tzMs = (Number.isFinite(Number(req.query?.tz)) && Math.abs(Number(req.query?.tz)) <= 14 * 60 ? Number(req.query?.tz) : 0) * 60000;
+        if (from && !Number.isNaN(from.getTime())) match.scanned_at.$gte = new Date(from.getTime() + tzMs);
+        if (to && !Number.isNaN(to.getTime())) { to.setHours(23, 59, 59, 999); match.scanned_at.$lte = new Date(to.getTime() + tzMs); }
         if (String(req.query?.consumers) === '1') {
             const [empIds, companyIds] = await Promise.all([
                 require('../models/employeeModel').distinct('_id'), require('../models/companyModel').distinct('_id')
