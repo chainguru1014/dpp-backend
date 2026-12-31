@@ -195,7 +195,7 @@ exports.stats = async (req: any, res: any, next: any) => {
         if (!company) {
             return next(new AppError(404, 'fail', 'No company found for this account'), req, res, next);
         }
-        const docs = await CaptureRecord.find(filter).select('capturedAt location.address productId rawValue').lean();
+        const docs = await CaptureRecord.find(filter).select('capturedAt location.address productId rawValue flagged').lean();
 
         const DAYS = 30;
         // Days in the viewer's time zone (?tz = the browser's
@@ -240,7 +240,7 @@ exports.stats = async (req: any, res: any, next: any) => {
         const countryBreakdown = Object.keys(countryMap)
             .map((country) => ({ country, count: countryMap[country] }))
             .sort((a, b) => b.count - a.count);
-        res.status(200).json({ status: 'success', data: { total: docs.length, uniqueProducts: products.size, uniqueCodes: codes.size, capturesByDay, countryBreakdown } });
+        res.status(200).json({ status: 'success', data: { total: docs.length, uniqueProducts: products.size, uniqueCodes: codes.size, toReview: docs.filter((d: any) => d.flagged).length, capturesByDay, countryBreakdown } });
     } catch (error) {
         next(error);
     }

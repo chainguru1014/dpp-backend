@@ -57,6 +57,8 @@ exports.getInsights = async (req: any, res: any, next: any) => {
             ]);
             match.user_id = { $nin: [...empIds, ...companyIds] };
         }
+        // source=scan / visit: only scans, or only pages opened from a link.
+        if (['scan', 'visit'].includes(String(req.query?.source))) match.source = String(req.query.source);
         const [items, securityAgg, countryAgg, blockedDocs] = await Promise.all([
             ScanRecord.aggregate([
                 { $match: { ...match, qrcode_id: { $ne: null } } },

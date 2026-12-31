@@ -701,6 +701,26 @@ exports.getScanHistory = async (req: any, res: any, next: any) => {
 // Item categories are managed by the super admin — see utils/itemCategories.ts.
 const { getItemCategories } = require('../utils/itemCategories');
 
+// The companies the admin's Companies page lists: those whose brand the
+// consumer app shows (not hidden, with products), and Yometel itself.
+const countListedCompanies = async () => {
+    const Brand = require('../models/brandModel');
+    const [companies, brands, withProducts] = await Promise.all([
+        Company.find({}).select('name role').lean(),
+        Brand.find({ hidden: { $ne: true } }).sort({ createdAt: 1, _id: 1 }).select('name company_id').lean(),
+        Product.find({ is_deleted: { $ne: true } }).distinct('company_id')
+    ]);
+    const owners = new Set(withProducts.map(String));
+    const brandOf = new Map<string, string>();
+    brands.forEach((b: any) => { const id = String(b.company_id); if (!brandOf.has(id)) brandOf.set(id, String(b.name || '')); });
+    const isYometel = (name: any) => /^yometel$/i.test(String(name || '').trim());
+    return companies.filter((c: any) => {
+        if (['super', 'admin'].includes(c.role) || c.name === 'admin') return false;
+        const id = String(c._id);
+        return isYometel(c.name) || isYometel(brandOf.get(id)) || (brandOf.has(id) && owners.has(id));
+    }).length;
+};
+
 exports.getAnalytics = async (req: any, res: any, next: any) => {
     try {
         const DAYS = 30;
@@ -759,8 +779,25 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
         } else {
             scanMatch.product_id = { $in: liveIds };
         }
+        // The admin's figures count consumers' scans, as the Consumer scans page
+        // lists them: not a page opened from a link ('visit'), not staff
+        // (client 2026-12-31). A consumer's own figures stay as they were.
+        const sourceScope = { ...scanMatch };
+        if (ownerScope?.kind !== 'User') {
+            const [empIds, staffCompanyIds] = await Promise.all([require('../models/employeeModel').distinct('_id'), Company.distinct('_id')]);
+            sourceScope.user_id = { $nin: [...empIds, ...staffCompanyIds] };
+            Object.assign(scanMatch, { user_id: sourceScope.user_id, source: { $ne: 'visit' } });
+        }
         pFilter = scanMatch;
         const scanScopeStage = [{ $match: pFilter }];
+        // Scans in the last 30 days and in the 30 days before them, to compare
+        // like with like (not when a date range is chosen).
+        const before = new Date(since.getTime() - DAYS * 86400000);
+        const [scansLast30, scansPrev30, listedCompanies] = await Promise.all([
+            pFilter.scanned_at ? null : ScanRecord.countDocuments({ ...pFilter, scanned_at: { $gte: since } }),
+            pFilter.scanned_at ? null : ScanRecord.countDocuments({ ...pFilter, scanned_at: { $gte: before, $lt: since } }),
+            ownerScope ? null : countListedCompanies()
+        ]);
 
         const [
             totalScans, totalUsers, totalCompanies, totalProducts,
@@ -776,10 +813,11 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 { $match: { scanned_at: { $gte: since }, ...pFilter } },
                 { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$scanned_at', timezone: tzName } }, count: { $sum: 1 } } }
             ]),
-            ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$source', count: { $sum: 1 } } }]),
+            ScanRecord.aggregate([{ $match: sourceScope }, { $group: { _id: '$source', count: { $sum: 1 } } }]),
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$security_verified', count: { $sum: 1 } } }]),
-            ProductReaction.aggregate([...scanScopeStage, { $group: { _id: '$reaction', count: { $sum: 1 } } }]),
-            ScanRecord.countDocuments({ user_id: { $ne: null }, ...pFilter }),
+            // Reactions have no 'source' of their own.
+            ProductReaction.aggregate([{ $match: sourceScope }, { $group: { _id: '$reaction', count: { $sum: 1 } } }]),
+            ScanRecord.countDocuments({ $and: [pFilter, { user_id: { $ne: null } }] }),
             ScanRecord.aggregate([...scanScopeStage, { $group: { _id: '$identifier_type', count: { $sum: 1 } } }]),
             ScanRecord.distinct('pmc_code', { pmc_code: { $nin: [null, ''] }, ...pFilter })
         ]);
@@ -1003,8 +1041,10 @@ exports.getAnalytics = async (req: any, res: any, next: any) => {
                 totals: {
                     scans: totalScans,
                     users: totalUsers,
-                    companies: totalCompanies,
+                    companies: listedCompanies ?? totalCompanies,
                     products: totalProducts,
+                    scansLast30,
+                    scansPrev30,
                     codes: totalCodes,
                     codesLast30,
                     uniqueScanners: (uniqueScannerIds || []).filter(Boolean).length,
