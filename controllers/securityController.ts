@@ -25,7 +25,10 @@ const REPEAT_BUCKETS = [
 
 const itemKey = (productId: any, qrcodeId: any) => `${String(productId)}:${qrcodeId}`;
 
-// GET /security/insights?days=
+// GET /security/insights?days=&from=&to=&company_id=&consumers=1
+// from / to: a set period instead of the last days. company_id: one company,
+// for the platform super admin only (everyone else sees their own).
+// consumers=1: consumers' scans only, as GET /scan/history lists them.
 exports.getInsights = async (req: any, res: any, next: any) => {
     try {
         const scope = await resolveCompanyScope(req);
@@ -38,10 +41,22 @@ exports.getInsights = async (req: any, res: any, next: any) => {
         const since = all ? new Date(0) : new Date(Date.now() - days * 24 * 3600 * 1000);
 
         const productFilter: any = { is_deleted: { $ne: true } };
+        const askedCompany = String(req.query?.company_id || '');
         if (scope.companyId) productFilter.company_id = scope.companyId;
+        else if (mongoose.Types.ObjectId.isValid(askedCompany)) productFilter.company_id = askedCompany;
         const productIds = await Product.find(productFilter).distinct('_id');
 
         const match: any = { scanned_at: { $gte: since }, product_id: { $in: productIds } };
+        const from = req.query?.from ? new Date(String(req.query.from)) : null;
+        const to = req.query?.to ? new Date(String(req.query.to)) : null;
+        if (from && !Number.isNaN(from.getTime())) match.scanned_at.$gte = from;
+        if (to && !Number.isNaN(to.getTime())) { to.setHours(23, 59, 59, 999); match.scanned_at.$lte = to; }
+        if (String(req.query?.consumers) === '1') {
+            const [empIds, companyIds] = await Promise.all([
+                require('../models/employeeModel').distinct('_id'), require('../models/companyModel').distinct('_id')
+            ]);
+            match.user_id = { $nin: [...empIds, ...companyIds] };
+        }
         const [items, securityAgg, countryAgg, blockedDocs] = await Promise.all([
             ScanRecord.aggregate([
                 { $match: { ...match, qrcode_id: { $ne: null } } },

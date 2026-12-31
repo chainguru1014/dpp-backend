@@ -411,6 +411,7 @@ const tabFilter = (tab: string) => {
         // (client 2026-12-24); the same rules as the summary below.
         case 'handovers_today': return { status: { $in: ['approved', 'ready'] }, from: { $lt: new Date(today.getTime() + DAY) } };
         case 'returns_today': return { status: { $in: OUT }, until: { $gte: today, $lt: new Date(today.getTime() + DAY) } };
+        case 'out': return { status: { $in: OUT } };
         case 'overdue': return { status: { $in: OUT }, until: { $lt: now } };
         case 'inspection': return { status: 'inspection' };
         case 'due7': return { status: { $in: OUT }, until: { $gte: now, $lt: new Date(today.getTime() + 8 * DAY) } };
@@ -439,7 +440,12 @@ exports.listRentals = wrap(async (req: any, res: any) => {
         Rental.find(filter).sort(sort).skip(skip).limit(limit).select('-history -messages').lean(),
         Rental.countDocuments(filter)
     ]);
-    ok(res, { items: items.map((r: any) => decorate(r)), total });
+    // The super admin sees every company's rentals: whose each one is.
+    const houses: any = {};
+    if (!scope.companyId) {
+        await Promise.all(Array.from(new Set(items.map((r: any) => String(r.company_id)))).map(async (id: any) => { houses[id] = await demo.houseNameOf(id); }));
+    }
+    ok(res, { items: items.map((r: any) => ({ ...decorate(r), ...(scope.companyId ? {} : { house: houses[String(r.company_id)] || '' }) })), total });
 });
 
 /** Free pieces of a product and size over a period. */
