@@ -132,7 +132,7 @@ exports.summary = wrap(async (req: any, res: any) => {
         rentals: {
             requests: requests.length,
             oldestRequest: requests[0]?.createdAt || null,
-            extensionAsked: count((x: any) => x.extension?.status === 'asked'),
+            extensionAsked: count((x: any) => OUT.includes(x.status) && x.extension?.status === 'asked'),
             handoversToday: count((x: any) => ['approved', 'ready'].includes(x.status) && new Date(x.from) < tomorrow),
             handoverPieces: r.filter((x: any) => ['approved', 'ready'].includes(x.status) && new Date(x.from) < tomorrow).reduce((n: number, x: any) => n + (x.items?.length || 0), 0),
             returnsToday: count((x: any) => OUT.includes(x.status) && new Date(x.until) >= today && new Date(x.until) < tomorrow),
