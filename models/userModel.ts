@@ -62,6 +62,24 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ['male', 'female', 'other']
     },
+    // Body size and style, all optional, entered on "Size and style" after
+    // registering (client 2026-12-24). The AI pages use them, so nobody has
+    // to enter them again. The lists are the keys of the app's choices.
+    style: {
+        category: { type: [String], default: undefined },
+        colour: { type: [String], default: undefined },
+        material: { type: [String], default: undefined },
+        style: { type: [String], default: undefined },
+        budget: { type: [String], default: undefined },
+        note: { type: String },
+        maxPrice: { type: Number },
+        bodyType: { type: String },
+        height: { type: String },
+        sizeTop: { type: String },
+        sizeBottom: { type: String },
+        shoe: { type: String },
+        updatedAt: { type: Date }
+    },
     // Legacy: exact age, previously collected directly. Kept for old records
     // and for the 'agent' branch; client-type accounts should use birthYear
     // instead and have their age derived dynamically (see authShared.buildUserResponse).

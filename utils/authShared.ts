@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { claimEmailHoldings } = require('./ownership');
+const { avatarUrl } = require('./staffProfile');
 
 /**
  * Claim any product holdings that were transferred to this user's email address
@@ -65,7 +66,7 @@ const buildCompanyResponse = (company: any) => ({
     _id: company._id,
     name: company.name,
     email: company.email,
-    avatar: company.avatar,
+    avatar: avatarUrl(company.avatar),
     role: company.role,
     wallet: company.wallet,
     title: company.title,

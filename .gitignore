@@ -111,3 +111,6 @@ uploads/
 
 # web3/.local-dev.log
 .dev.log
+
+# Staff photos and contact cards (utils/privateFiles)
+private-files/

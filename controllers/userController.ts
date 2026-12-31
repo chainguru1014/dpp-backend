@@ -420,6 +420,46 @@ exports.completeGoogleProfile = async (req: any, res: any, next: any) => {
 };
 
 // Update profile endpoint for mobile app profile edit page
+// ---- "Size and style" (client 2026-12-24): optional, their own only ----
+const STYLE_LISTS = ['category', 'colour', 'material', 'style', 'budget'];
+const BODY_TYPES = ['slim', 'regular', 'full', 'plus'];
+const cleanStyle = (b: any) => {
+    const out: any = {};
+    STYLE_LISTS.forEach((k) => {
+        const l = (Array.isArray(b?.[k]) ? b[k] : []).map((x: any) => String(x).toLowerCase().trim()).filter((x: string) => /^[\w .&-]{1,40}$/.test(x));
+        if (l.length) out[k] = [...new Set(l)].slice(0, 40);
+    });
+    if (b?.note) out.note = String(b.note).slice(0, 300);
+    if (Number(b?.maxPrice) > 0) out.maxPrice = Number(b.maxPrice);
+    if (BODY_TYPES.includes(b?.bodyType)) out.bodyType = b.bodyType;
+    ['height', 'sizeTop', 'sizeBottom', 'shoe'].forEach((k) => { if (b?.[k] && /^[\w .–-]{1,12}$/.test(String(b[k]))) out[k] = String(b[k]); });
+    return out;
+};
+
+// GET /user/my-style
+exports.getMyStyle = async (req: any, res: any, next: any) => {
+    try {
+        if (req.user?.actorKind !== 'User') return res.status(200).json({ status: 'success', data: null });
+        const user = await User.findById(req.user.id).select('style').lean();
+        return res.status(200).json({ status: 'success', data: user?.style || null });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// PUT /user/my-style
+exports.saveMyStyle = async (req: any, res: any, next: any) => {
+    try {
+        if (req.user?.actorKind !== 'User') return res.status(403).json({ status: 'fail', message: 'Only app users have a size and style.' });
+        const style = cleanStyle(req.body);
+        const user = await User.findByIdAndUpdate(req.user.id, Object.keys(style).length ? { $set: { style: { ...style, updatedAt: new Date() } } } : { $unset: { style: '' } }, { new: true }).select('style').lean();
+        if (!user) return res.status(404).json({ status: 'fail', message: 'Your account could not be found.' });
+        return res.status(200).json({ status: 'success', data: user.style || null });
+    } catch (error) {
+        next(error);
+    }
+};
+
 exports.updateProfile = async (req: any, res: any, next: any) => {
     try {
         const { userType } = req.body;

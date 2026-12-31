@@ -4,6 +4,7 @@ const { normalizeEmail, emailDomain, hashEmail } = require('../utils/pii');
 const { generateOtp, sendOtpEmail, OTP_EXPIRY_MINUTES } = require('../utils/otp');
 const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { hashPassword, passwordProblem, isDefaultPassword } = require('../utils/password');
+const { avatarUrl, contactView } = require('../utils/staffProfile');
 
 // See the matching constant/comment in authController.ts — same testing-only
 // master OTP code, opt-in via env, shared across both auth paths.
@@ -30,7 +31,8 @@ const buildEmployeeResponse = (employee: any) => ({
         zebra: employee.rfidReaderIds?.zebra || ''
     },
     lastLoginAt: employee.lastLoginAt,
-    avatar: employee.avatar || null,
+    avatar: avatarUrl(employee.avatar) || null,
+    ...contactView(employee),
     faceEnrolled: !!employee.faceEnrolledAt,
     profileCompletedAt: employee.profileCompletedAt || null
 });

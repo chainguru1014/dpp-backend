@@ -51,6 +51,12 @@ router.post('/avatar', protect, AuthController.setAvatar);
 const ProfileController = require('../controllers/profileController');
 router.get('/my-profile', protect, ProfileController.getMyProfile);
 router.put('/my-profile', protect, ProfileController.updateMyProfile);
+router.post('/my-photo', protect, ProfileController.setMyPhoto);
+router.get('/my-vcard', protect, ProfileController.downloadMyVcard);
+router.post('/my-vcard', protect, ProfileController.uploadMyVcard);
+router.delete('/my-vcard', protect, ProfileController.removeMyVcard);
+router.get('/my-vcard/link', protect, ProfileController.myVcardLink);
+router.get('/vcard/:kind/:id', otpVerifyLimiter, ProfileController.sharedVcard);
 router.post('/my-password', otpVerifyLimiter, protect, ProfileController.changeMyPassword);
 // This device: known? (Start shows Login if so, else the register flow.)
 router.get('/device/:deviceId', AuthController.deviceStatus);

@@ -6,7 +6,8 @@ const ProductReaction = require('../models/productReactionModel');
 const CartItem = require('../models/cartItemModel');
 const AlbumItem = require('../models/albumItemModel');
 const { moviesFor, readyMovies } = require('../services/aiMovies');
-const { hasPreferences, matchingPreferences, matchingLikes } = require('../services/matchProducts');
+const User = require('../models/userModel');
+const { preferencesFromStyle, wearableBy, hasPreferences, matchingPreferences, matchingLikes } = require('../services/matchProducts');
 
 // What a shopper has done, read from the database, for the AI to analyse:
 // what they scanned, liked, disliked and put in the cart, and the product
@@ -83,9 +84,18 @@ async function callOpenAI(messages: any[], opts: any = {}) {
 }
 
 // POST /chat — customer ⇄ brand assistant answered by OpenAI.
+const LANGUAGES: Record<string, string> = { en: 'British English', ja: 'Japanese', de: 'German', fr: 'French', nl: 'Dutch' };
+/** Markdown the model may still write, as plain text. */
+const plainText = (v: any) => String(v || '')
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1 ($2)')
+    .trim();
 exports.chat = async (req: any, res: any) => {
     try {
-        const { message, history = [] } = req.body || {};
+        const { message, history = [], language } = req.body || {};
         if (!message || !String(message).trim()) {
             return res.status(400).json({ status: 'fail', message: 'message is required' });
         }
@@ -93,6 +103,8 @@ exports.chat = async (req: any, res: any) => {
             role: 'system',
             content:
                 'You are the product assistant for a Digital Product Passport (DPP) platform. ' +
+                `Always reply in ${LANGUAGES[String(language || '')] || 'the language of the question'}. ` +
+                'Write plain text in one to four short sentences: no Markdown, no asterisks, no headings, no lists. ' +
                 'Help shoppers with questions about products: authenticity, materials, care instructions, ' +
                 'sustainability / ESG, warranty, and where to buy. Be concise, friendly and factual. ' +
                 'If you are unsure about a specific product detail, say so and suggest contacting the brand.',
@@ -104,7 +116,7 @@ exports.chat = async (req: any, res: any) => {
         const reply = await callOpenAI([system, ...trimmed, { role: 'user', content: String(message).slice(0, 2000) }], {
             max_tokens: 500,
         });
-        res.json({ status: 'success', reply });
+        res.json({ status: 'success', reply: plainText(reply) });
     } catch (err: any) {
         res.status(err.statusCode || 500).json({ status: 'error', message: err.message });
     }
@@ -260,7 +272,19 @@ async function inputsFor(reqBody: any) {
                 filter.company_id = ownerId;
             }
         }
-        const all = (await Product.find(filter).limit(60).lean()).filter((p: any) => !exclude.has(String(p._id)));
+        const found = (await Product.find(filter).limit(60).lean()).filter((p: any) => !exclude.has(String(p._id)));
+        // What they saved on "Size and style" (client 2026-12-24): used
+        // without entering it again; what the page sends goes first.
+        const person = userId && ownerKind !== 'Company' && mongoose.Types.ObjectId.isValid(String(userId))
+            ? await User.findById(userId).select('gender style').lean().catch(() => null) : null;
+        const all = person ? wearableBy(found, person) : found;
+        const saved = hasPreferences(preferences) ? null : preferencesFromStyle(person?.style);
+        const wishes = saved || preferences;
+        if (person?.style) {
+            const { bodyType, height, sizeTop, sizeBottom, shoe } = person.style;
+            const body = Object.fromEntries(Object.entries({ bodyType, heightCm: height, sizeTop, sizeBottom, shoe }).filter(([, v]) => !!v));
+            prefs = { ...(saved || {}), ...(prefs || {}), ...(Object.keys(body).length ? { body } : {}) };
+        }
         // Only what really matches (client 2026-12-17), never filled up with
         // the rest: the entered preferences when there are some, else what
         // goes with the liked products, else with the one being looked at.
@@ -268,8 +292,10 @@ async function inputsFor(reqBody: any) {
         let products = all;
         let words = false;
         if (ownerKind !== 'Company') {
-            const wish = hasPreferences(preferences) ? matchingPreferences(all, preferences) : null;
-            if (wish && (wish.byChoice || preferences.inTheirWords)) {
+            const wish = hasPreferences(wishes) ? matchingPreferences(all, wishes) : null;
+            // Saved preferences that no product meets do not empty the page:
+            // it then follows what they liked, as before.
+            if (wish && (wish.byChoice || wishes.inTheirWords) && (!saved || wish.products.length)) {
                 products = wish.products;
                 words = !wish.byChoice;
             } else if (userId) {
@@ -279,7 +305,7 @@ async function inputsFor(reqBody: any) {
                 products = matchingLikes(all, liked, 11).slice(0, LIKED_PICKS);
             }
         }
-        return { products, words, prefs, count, history, preferences: preferences || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
+        return { products, words, prefs, count, history, preferences: wishes || null, userId: userId ? String(userId) : '', key: cacheKey(reqBody) };
 }
 
 // Free words only ("something for a summer wedding"): every product judged
@@ -332,7 +358,7 @@ async function rankWithAi(products: any[], prefs: any, count: number) {
                 `Rank up to ${count} items (all of them when the catalogue has fewer), the most relevant first. ` +
                 'Analyse the shopper history: "current" is the product they are looking at now, "liked" and "inCart" show what they want, ' +
                 '"scanned" what interested them, "disliked" what to steer away from. Favour products similar in type, style and brand ' +
-                'to current, liked and inCart; avoid ones like disliked. Each reason: one short sentence to the shopper.',
+                'to current, liked and inCart; avoid ones like disliked. "body" is their size and build: favour cuts that suit it, and never mention their body in a reason. Each reason: one short sentence to the shopper.',
         };
         const user = {
             role: 'user',
@@ -385,7 +411,8 @@ function cacheKey(b: any) {
     return sha({ u: String(b?.user_id || ''), c: String(b?.currentProductId || ''), n: parseInt(b?.count, 10) || 8, o: String(b?.ownerId || ''), k: String(b?.ownerKind || ''), x: ex });
 }
 const sigOf = (inp: any) => sha({
-    v: 4,
+    v: 5,
+    b: inp.prefs?.body || null,
     w: inp.words,
     p: inp.preferences,
     h: inp.history,

@@ -10,6 +10,7 @@ const { emailDomain, hashEmail } = require('../utils/pii');
 const { generateOtp, sendOtpEmail, OTP_EXPIRY_MINUTES } = require('../utils/otp');
 const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { buildEmployeeResponse } = require('./employeeAuthController');
+const { avatarUrl, savePhoto, removeAvatarFile } = require('../utils/staffProfile');
 const { createNotification } = require('./notificationController');
 const StaffSignup = require('../models/staffSignupModel');
 const ConsumerSignup = require('../models/consumerSignupModel');
@@ -790,13 +791,16 @@ exports.setAvatar = async (req: any, res: any, next: any) => {
         const Model = actorKind === 'Employee' ? Employee : User;
         const actor = await Model.findById(req.user.id);
         if (!actor) return res.status(404).json({ status: 'fail', message: 'Account not found' });
-        const filename = saveFacePhoto(b64);
+        // Staff photos are private files (client 2026-12-24).
+        const old = actor.avatar;
+        const filename = actorKind === 'Employee' ? await savePhoto(`data:image/jpeg;base64,${b64}`) : saveFacePhoto(b64);
         if (!filename) return res.status(500).json({ status: 'fail', message: 'The picture could not be saved' });
         actor.avatar = filename;
         await actor.save();
+        if (actorKind === 'Employee') await removeAvatarFile(old);
         if (actorKind === 'Employee') {
             await populateCompany(actor);
-            return res.status(200).json({ status: 'success', actorKind, user: buildEmployeeResponse(actor), avatar: actor.avatar });
+            return res.status(200).json({ status: 'success', actorKind, user: buildEmployeeResponse(actor), avatar: avatarUrl(actor.avatar) });
         }
         return res.status(200).json({ status: 'success', actorKind, user: buildUserResponse(actor), avatar: actor.avatar });
     } catch (error) {
@@ -840,13 +844,13 @@ exports.faceEnroll = async (req: any, res: any, next: any) => {
         if (added.error) return faceFail(res, added.error);
 
         actor.faceEnrolledAt = new Date();
-        const filename = saveFacePhoto(b64);
+        const filename = actorKind === 'Employee' ? await savePhoto(`data:image/jpeg;base64,${b64}`) : saveFacePhoto(b64);
         if (filename) actor.avatar = filename;
         await actor.save();
 
         if (actorKind === 'Employee') {
             await populateCompany(actor);
-            return res.status(200).json({ status: 'success', actorKind, user: buildEmployeeResponse(actor), avatar: actor.avatar, faceEnrolled: true });
+            return res.status(200).json({ status: 'success', actorKind, user: buildEmployeeResponse(actor), avatar: avatarUrl(actor.avatar), faceEnrolled: true });
         }
         return res.status(200).json({ status: 'success', actorKind, user: buildUserResponse(actor), avatar: actor.avatar, faceEnrolled: true });
     } catch (error) {
@@ -1255,7 +1259,8 @@ exports.deleteAccount = async (req: any, res: any, next: any) => {
             const employee = await Employee.findById(oid);
             if (!employee) return res.status(404).json({ status: 'fail', message: 'Account not found.' });
             if (employee.email) await StaffSignup.deleteMany({ email: String(employee.email).toLowerCase() });
-            removeUpload(employee.avatar);
+            await removeAvatarFile(employee.avatar);
+            await require('../utils/privateFiles').removePrivate(employee.vcard?.file);
             // Capture records and the audit log belong to the company; they
             // keep the bare id, which no longer leads to a person.
             await Employee.deleteOne({ _id: oid });

@@ -282,6 +282,10 @@ app.get('/files/:filename', async (req: any, res: any, next: any) => {
 
 app.use('/files', express.static(uploadsPath));
 
+// Staff photos (signed links only) and the ready-made avatars.
+app.get('/private-file/:name', require('./utils/privateFiles').servePrivatePhoto);
+app.use('/avatars', express.static([path.join(__dirname, 'assets/avatars'), path.join(__dirname, '../assets/avatars')].find((d: string) => fs.existsSync(d)) || 'assets/avatars', { maxAge: '30d', fallthrough: false }));
+
 // Scan labels (services/scanLabels): the product pictures the scan pages show
 // and the code index. A missing label is a plain fast 404 (= not one of our
 // codes), never fetched from elsewhere. Pictures are requested with ?v=<hash

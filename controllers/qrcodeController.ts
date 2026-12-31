@@ -1,4 +1,5 @@
 const QRcode = require('../models/qrcodeModel');
+const ProductIdentifier = require('../models/productIdentifierModel');
 const SecurityQRCode = require('../models/securityQRCodeModel');
 const Serials = require('../models/serialModal')
 const Product = require('../models/productModel');
@@ -1550,7 +1551,16 @@ exports.getPublicProductByIds = async (req: any, res: any, next: any) => {
 exports.getPublicProductByGs1 = async (req: any, res: any, next: any) => {
     try {
         const item = await resolveItemFromScan(`https://id.gs1.org/01/${req.params.gtin}/21/${req.params.serial}`);
-        const payload = item ? await getPublicProductPayload(item.productId, item.qrcodeId) : null;
+        let payload = item ? await getPublicProductPayload(item.productId, item.qrcodeId) : null;
+        if (!payload) {
+            // A link made on the "GS1 Digital Link" tab whose item has no QR
+            // code of its own: the product's first item is shown.
+            const gtin = String(req.params.gtin).replace(/\D/g, '');
+            const serial = String(req.params.serial).replace(/[^\w.-]/g, '').replace(/\./g, '\\.');
+            const link = gtin && serial ? await ProductIdentifier.findOne({ source_type: 'gs1dl', raw_value: { $regex: `/01/${gtin}/21/${serial}$` } }).select('product_id').lean() : null;
+            const first = link ? await QRcode.findOne({ product_id: link.product_id }).sort({ qrcode_id: 1 }).select('qrcode_id').lean() : null;
+            payload = first ? await getPublicProductPayload(String(link.product_id), first.qrcode_id) : null;
+        }
         if (!payload) {
             return res.status(404).json({ status: 'fail', message: 'Product not found' });
         }

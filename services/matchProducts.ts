@@ -75,6 +75,43 @@ function matchingPreferences(products: any[], pr: any): { byChoice: boolean; pro
     return { byChoice, products: found };
 }
 
+/** A consumer's saved "Size and style" as preferences (the app sends the same). */
+const preferencesFromStyle = (s: any): any => {
+    if (!s) return null;
+    const out: any = {};
+    if (s.note) out.inTheirWords = s.note;
+    if (s.category?.length) out.categories = s.category;
+    if (s.colour?.length) out.colours = s.colour;
+    if (s.material?.length) out.materials = s.material;
+    if (s.style?.length) out.styles = s.style;
+    if (s.budget?.length) out.budgetEuro = s.budget;
+    if (s.maxPrice) out.maxPriceEuro = s.maxPrice;
+    return Object.keys(out).length ? out : null;
+};
+
+/**
+ * Products this consumer can wear: not made for the other gender, and, when
+ * the product lists its sizes, there in their size.
+ */
+const wearableBy = (products: any[], who: { gender?: string, style?: any }): any[] => {
+    const g = who.gender === 'female' ? 'women' : who.gender === 'male' ? 'men' : '';
+    const size = (p: any) => {
+        const kind = `${low(p.itemCategory)} ${low(p.productType)}`;
+        if (/footwear|shoe|boot|sneaker/.test(kind)) return low(who.style?.shoe);
+        if (/trouser|jeans|skirt|short/.test(kind)) return low(who.style?.sizeBottom);
+        return low(who.style?.sizeTop);
+    };
+    return products.filter((p: any) => {
+        const made = genderOf(p);
+        if (g && made && made !== g) return false;
+        const sizes = list((p.sizes || []).map((s: any) => s?.label));
+        const own = size(p);
+        // Only sizes written the same way can be compared ("46", "M").
+        const sameKind = sizes.filter((x) => /^\d/.test(x) === /^\d/.test(own));
+        return !own || !sameKind.length || sameKind.includes(own);
+    });
+};
+
 const wordsOf = (p: any) => new Set(`${p.name || ''} ${p.productType || ''}`.toLowerCase().split(/[^a-zà-ÿ]+/)
     .filter((w) => w.length > 3 && !/^(women|with)$/.test(w) && !Object.values(COLOURS).some((re) => re.test(w))));
 /** How well a product goes with one liked product; 0: not at all. */
@@ -103,4 +140,4 @@ function matchingLikes(products: any[], liked: any[], least = 1): any[] {
         .map((x: any) => x.p);
 }
 
-module.exports = { hasPreferences, matchingPreferences, matchingLikes };
+module.exports = { preferencesFromStyle, wearableBy, hasPreferences, matchingPreferences, matchingLikes };

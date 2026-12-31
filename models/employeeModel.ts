@@ -114,6 +114,24 @@ const employeeSchema = new mongoose.Schema({
     avatar: {
         type: String
     },
+    // Optional contact links and contact card on their profile (client
+    // 2026-12-24; utils/staffProfile). Blank until the person fills them in.
+    linkedin: {
+        type: String
+    },
+    // With the country code, "+31612345678".
+    whatsapp: {
+        type: String
+    },
+    // mode: '' none | 'auto' made from the profile | 'upload' their own .vcf
+    // (a private file). phone / linkedin: whether the made one includes them.
+    vcard: {
+        mode: { type: String, enum: ['', 'auto', 'upload'], default: '' },
+        phone: { type: Boolean, default: false },
+        linkedin: { type: Boolean, default: false },
+        file: { type: String },
+        fileName: { type: String }
+    },
     // Cover image on their admin-site profile (bare filename, 2026-12-23).
     cover: {
         type: String

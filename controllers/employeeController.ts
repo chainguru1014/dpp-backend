@@ -6,6 +6,8 @@ const { appendAuditLog } = require('../utils/employeeAuditLog');
 const { getNextSequence } = require('../models/counterModel');
 const { formatTerminalId } = require('../utils/idFormat');
 const { sendWelcomeEmail } = require('../utils/welcomeEmail');
+const { avatarUrl, contactView, applyContact, savePhoto, removeAvatarFile } = require('../utils/staffProfile');
+const { removePrivate } = require('../utils/privateFiles');
 const { hashPassword, adminPasswordProblem, isDefaultPassword, DEFAULT_STAFF_PASSWORD } = require('../utils/password');
 
 const buildEmployeeResponse = (employee: any) => ({
@@ -16,6 +18,8 @@ const buildEmployeeResponse = (employee: any) => ({
     companyName: employee.company_id?.name,
     employeeCode: employee.employeeCode,
     name: employee.name || null,
+    avatar: avatarUrl(employee.avatar),
+    ...contactView(employee),
     role: employee.role,
     employeeType: employee.employeeType,
     isActive: employee.isActive,
@@ -155,6 +159,13 @@ exports.invite = async (req: any, res: any, next: any) => {
 
         const rfidReaderIds = sanitizeRfidReaderIds(req.body?.rfidReaderIds);
 
+        if (await codeTaken(req.body?.employeeCode, employee?._id)) return res.status(409).json(CODE_TAKEN);
+        // Optional photo and contact links (client 2026-12-24); checked before
+        // anything is saved.
+        const contact: any = {};
+        applyContact(contact, req.body);
+        const photo = req.body?.photo ? await savePhoto(req.body.photo) : '';
+
         let isNew = false;
         if (employee) {
             employee.email = email;
@@ -163,6 +174,9 @@ exports.invite = async (req: any, res: any, next: any) => {
             employee.employeeCode = req.body?.employeeCode || employee.employeeCode;
             employee.name = req.body?.name || employee.name;
             employee.isActive = true;
+            if (contact.linkedin) employee.linkedin = contact.linkedin;
+            if (contact.whatsapp) employee.whatsapp = contact.whatsapp;
+            if (photo) { await removeAvatarFile(employee.avatar); employee.avatar = photo; }
             if (rfidReaderIds) {
                 employee.rfidReaderIds = { ...(employee.rfidReaderIds || {}), ...rfidReaderIds };
             }
@@ -177,6 +191,8 @@ exports.invite = async (req: any, res: any, next: any) => {
                 company_id: company._id,
                 employeeCode: req.body?.employeeCode,
                 name: req.body?.name,
+                ...contact,
+                avatar: photo || undefined,
                 role,
                 employeeType,
                 isActive: true,
@@ -202,12 +218,22 @@ exports.invite = async (req: any, res: any, next: any) => {
 
         return res.status(200).json({ status: 'success', data: buildEmployeeResponse(employee) });
     } catch (error: any) {
+        if (error.statusCode && error.field) return res.status(error.statusCode).json({ status: 'fail', field: error.field, message: error.message });
         if (error.statusCode) {
             return next(new AppError(error.statusCode, 'fail', error.message));
         }
         next(error);
     }
 };
+
+// An employee ID belongs to one person (the app's own registration checks the same).
+const codeTaken = async (code: any, exceptId?: any) => {
+    const clean = String(code || '').trim();
+    if (!clean) return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return !!(await Employee.exists({ ...(exceptId ? { _id: { $ne: exceptId } } : {}), employeeCode: { $regex: `^${escaped}$`, $options: 'i' } }));
+};
+const CODE_TAKEN = { status: 'fail', field: 'employeeCode', message: 'This employee ID is already used by someone else.' };
 
 // GET /employee-auth/employees — roster for the caller's own company. The
 // platform "super" account has no roster of its own, so it always sees every
@@ -305,7 +331,13 @@ exports.update = async (req: any, res: any, next: any) => {
             employee.passwordIsDefault = isDefaultPassword(req.body.password);
         }
         if (isActive !== undefined) employee.isActive = !!isActive;
-        if (employeeCode !== undefined) employee.employeeCode = employeeCode;
+        if (employeeCode !== undefined) {
+            if (await codeTaken(employeeCode, employee._id)) return res.status(409).json(CODE_TAKEN);
+            employee.employeeCode = String(employeeCode).trim().slice(0, 60);
+        }
+        applyContact(employee, req.body);
+        const oldPhoto = req.body?.photo !== undefined ? employee.avatar : '';
+        if (req.body?.photo !== undefined) employee.avatar = req.body.photo ? await savePhoto(req.body.photo) : undefined;
         if (name !== undefined) employee.name = name;
         if (req.body?.rfidReaderIds !== undefined) {
             const rfidReaderIds = sanitizeRfidReaderIds(req.body.rfidReaderIds);
@@ -314,11 +346,13 @@ exports.update = async (req: any, res: any, next: any) => {
             }
         }
         await employee.save();
+        await removeAvatarFile(oldPhoto);
 
         await appendAuditLog(employee._id, 'updated', { role: employee.role, employeeType: employee.employeeType, isActive: employee.isActive, ...(req.body?.password !== undefined ? { passwordChanged: true } : {}), by: String(req.user.id) }, req.ip);
 
         return res.status(200).json({ status: 'success', data: buildEmployeeResponse(employee) });
-    } catch (error) {
+    } catch (error: any) {
+        if (error?.statusCode && error.field) return res.status(error.statusCode).json({ status: 'fail', field: error.field, message: error.message });
         next(error);
     }
 };
@@ -350,6 +384,7 @@ exports.remove = async (req: any, res: any, next: any) => {
         }
 
         await Employee.deleteOne({ _id: employee._id });
+        await Promise.all([removeAvatarFile(employee.avatar), removePrivate(employee.vcard?.file)]);
         await appendAuditLog(employee._id, 'removed', { by: String(req.user.id) }, req.ip);
 
         return res.status(200).json({ status: 'success' });
